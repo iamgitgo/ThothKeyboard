@@ -772,6 +772,8 @@ public class LatinIME extends InputMethodService implements
 
     void onStartInputViewInternal(EditorInfo editorInfo, boolean restarting) {
         super.onStartInputView(editorInfo, restarting);
+        helium314.keyboard.hermes.HermesController.INSTANCE.onFieldChanged();
+        helium314.keyboard.hermes.SeedDictionary.INSTANCE.importOnce(this);
 
         setGestureDataGatheringMode(editorInfo, restarting);
 
@@ -905,6 +907,7 @@ public class LatinIME extends InputMethodService implements
             }
         }
 
+        if (hasSuggestionStripView()) mSuggestionStripView.updateAiKey();
         mainKeyboardView.setMainDictionaryAvailability(mDictionaryFacilitator.hasAtLeastOneInitializedMainDictionary());
         mainKeyboardView.setKeyPreviewPopupEnabled(currentSettingsValues.mKeyPreviewPopupOn);
         mainKeyboardView.setSlidingKeyInputPreviewEnabled(currentSettingsValues.mSlidingKeyInputPreviewEnabled);

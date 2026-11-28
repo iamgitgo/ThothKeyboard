@@ -87,6 +87,7 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
     private val dividerViews = ArrayList<View>()
 
     init {
+        helium314.keyboard.hermes.HermesController.setAnchor(this)
         val inflater = LayoutInflater.from(context)
         inflater.inflate(R.layout.suggestions_strip, this)
         moreSuggestionsContainer = inflater.inflate(R.layout.more_suggestions, null)
@@ -502,6 +503,15 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         val show = Settings.getValues().mShowsVoiceInputKey
         toolbar.findViewWithTag<View>(ToolbarKey.VOICE)?.isVisible = show
         pinnedKeys.findViewWithTag<View>(ToolbarKey.VOICE)?.isVisible = show
+        updateAiKey()
+    }
+
+    /** KeyboardHermes: grey out the AI key in password / e-mail fields */
+    fun updateAiKey() {
+        val blocked = helium314.keyboard.hermes.HermesClient.isBlockedInputType(Settings.getValues().mInputAttributes.mInputType)
+        listOf(toolbar, pinnedKeys).forEach { group ->
+            group.findViewWithTag<View>(ToolbarKey.AI)?.let { it.alpha = if (blocked) 0.3f else 1f }
+        }
     }
 
     private fun updateKeys() {
