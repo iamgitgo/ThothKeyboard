@@ -36,7 +36,7 @@ class HermesSettingsActivity : Activity() {
 
         col.addView(TextView(this).apply { text = "Thoth Keyboard"; textSize = 24f })
         col.addView(TextView(this).apply {
-            text = "Tap the AI key (next to the suggestions) to rewrite text. Nothing is sent unless you tap a mode. " +
+            text = "Tap the sparkle AI key at the RIGHT end of the suggestion strip (above the letters) to rewrite text. Nothing is sent unless you tap a mode. " +
                 "Disabled in password and e-mail fields. No text is logged."
             setPadding(0, 8, 0, 0)
         })
@@ -54,7 +54,7 @@ class HermesSettingsActivity : Activity() {
             setOnClickListener { (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).showInputMethodPicker() }
         })
         col.addView(TextView(this).apply {
-            text = "3. Open any text field. The sparkle AI key sits at the right end of the suggestion strip; tap it for Fix / Shorter / Hinglish / EN\u2194HI. " +
+            text = "3. Open any text field. The sparkle AI key sits at the right end of the suggestion strip (right side, not left); tap it for Fix / Shorter / Hinglish / EN\u2194HI, plus Send, Tools and Mac pages. " +
                 "Then fill the endpoint + token below once."
             setPadding(0, 8, 0, 0)
         })

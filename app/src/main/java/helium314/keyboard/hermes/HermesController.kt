@@ -28,7 +28,11 @@ import java.lang.ref.WeakReference
 object HermesController {
     private const val MAX_CHARS = 6000
 
-    private enum class Page { MAIN, MORE, TOOLS, SNIPPETS, BLANKS }
+    private enum class Page { MAIN, MORE, TOOLS, SNIPPETS, BLANKS, SEND, SHORTCUTS, MAC, CLIPS }
+
+    private var profile = AppProfile.DEFAULT
+    private var armed: String? = null            // shortcut waiting for its confirming second tap
+    private var macClips: List<String> = emptyList() // fetched on tap, memory only
 
     private val main = Handler(Looper.getMainLooper())
     private var anchor: WeakReference<View>? = null
@@ -51,6 +55,7 @@ object HermesController {
     fun onFieldChanged() {
         dismiss()
         undoOriginal = null; undoResult = null
+        macClips = emptyList(); armed = null
     }
 
     fun isBlocked(ime: LatinIME): Boolean =
@@ -65,8 +70,11 @@ object HermesController {
         if (popup != null) { dismiss(); return }
         val view = anchor?.get() ?: return
         page = Page.MAIN
+        armed = null
+        profile = AppProfile.forPackage(ime.currentInputEditorInfo?.packageName)
         if (isBlocked(ime)) { statusText = "AI is off in password / e-mail fields"; showPopup(view, ime, connection, false); return }
-        statusText = "Pick a mode \u2014 tap sends this text to Hermes"
+        statusText = if (profile == AppProfile.DEFAULT) "Pick a mode \u2014 tap sends this text to Hermes"
+                     else "${profile.label} profile \u2014 tap sends this text to Hermes"
         showPopup(view, ime, connection, true)
     }
 
@@ -122,20 +130,23 @@ object HermesController {
             b.setOnClickListener { onTap() }
             r.addView(b); buttons += b
         }
-        fun go(p: Page) { page = p; render(view, ime, connection, enabled); scrollRef?.scrollTo(0, 0) }
+        fun go(p: Page) { page = p; armed = null; render(view, ime, connection, enabled); scrollRef?.scrollTo(0, 0) }
         fun modes(list: List<HermesMode>) = list.forEach { m ->
             add(m.label, accent = m == HermesSettings.defaultMode(view.context)) { run(view, ime, connection, m) }
         }
         if (enabled) when (page) {
             Page.MAIN -> {
-                modes(HermesMode.entries.filter { !it.more })
+                modes(profile.modes)
+                profile.quick.forEach { t -> add(t.label, tool = true) { sendTo(view, ime, connection, t) } }
                 add("More \u25B8") { go(Page.MORE) }
                 add("Tools \u25B8", tool = true) { go(Page.TOOLS) }
+                add("Send \u25B8", tool = true) { go(Page.SEND) }
+                add("Mac \u25B8", tool = true) { go(Page.MAC) }
                 if (undoOriginal != null) add("Undo") { undo(ime, connection) }
             }
             Page.MORE -> {
                 add("\u25C2 Back") { go(Page.MAIN) }
-                modes(HermesMode.entries.filter { it.more })
+                modes(HermesMode.entries.filter { it.more && it !in profile.modes })
                 if (undoOriginal != null) add("Undo") { undo(ime, connection) }
             }
             Page.TOOLS -> {
@@ -152,6 +163,32 @@ object HermesController {
                 val snippets = HermesSnippets.list(view.context)
                 if (snippets.isEmpty()) statusText = "No snippets \u2014 add them in the Thoth Keyboard app"
                 snippets.forEach { s -> add(s.name, tool = true) { insertSnippet(view, ime, connection, s, enabled) } }
+            }
+            Page.SEND -> {
+                add("\u25C2 Back") { go(Page.MAIN) }
+                HermesMac.Target.entries.forEach { t -> add(t.label, tool = true) { sendTo(view, ime, connection, t) } }
+                add("\uD83C\uDFA4 Voice (Isha)", tool = true) { openVoice(view) }
+                add("Shortcuts \u25B8", tool = true) { go(Page.SHORTCUTS) }
+            }
+            Page.SHORTCUTS -> {
+                add("\u25C2 Back") { go(Page.SEND) }
+                HermesMac.Shortcut.entries.forEach { s ->
+                    val isArmed = armed == s.wire
+                    add(if (isArmed) "Tap again: ${s.label}" else s.label, accent = isArmed, tool = !isArmed) { shortcut(view, ime, connection, s) }
+                }
+            }
+            Page.MAC -> {
+                add("\u25C2 Back") { go(Page.MAIN) }
+                add("Send to Mac", tool = true) { sendToMac(view, ime, connection) }
+                add("Mac clips \u25B8", tool = true) { fetchMacClips(view, ime, connection) }
+            }
+            Page.CLIPS -> {
+                add("\u25C2 Back") { go(Page.MAC) }
+                if (macClips.isEmpty()) statusText = "Mac clipboard is empty"
+                macClips.forEach { c ->
+                    val shown = c.replace(Regex("\\s+"), " ").trim().let { if (it.length > 24) it.take(24) + "\u2026" else it }
+                    add(shown, tool = true) { insertPlain(ime, connection, c) }
+                }
             }
             Page.BLANKS -> {
                 add("Next blank \u25B8", accent = true) { nextBlank(view, ime, connection, enabled) }
@@ -357,5 +394,88 @@ object HermesController {
         ic.commitText(out, 1)
         ic.endBatchEdit()
         undoOriginal = matched; undoResult = out
+    }
+
+    // ---------------- Phase 3-4: send / capture / voice / shortcuts / Mac clipboard (every one on explicit tap) ----------------
+
+    /** Text to act on: selection, else whole field, else the phone clipboard (only because the user tapped). */
+    private fun textForSend(view: View, ime: LatinIME, connection: RichInputConnection): String? =
+        readText(ime, connection)?.first?.take(MAX_CHARS) ?: clipboardText(view.context)?.take(MAX_CHARS)
+
+    /** Runs [work] off the main thread with the endpoint+token; shows [okText] (or the server's message). */
+    private fun netTask(view: View, busyText: String, work: (String, String) -> String) {
+        if (busy) return
+        val ctx = view.context.applicationContext
+        val endpoint = HermesSettings.endpoint(ctx)
+        val token = HermesSettings.token(ctx)
+        if (endpoint.isBlank() || token.isNullOrBlank()) { setBusy(false, "Set endpoint + token in the Thoth Keyboard app"); return }
+        setBusy(true, busyText)
+        Thread {
+            val res = try { Result.success(work(endpoint, token)) } catch (e: HermesException) { Result.failure(e) }
+            main.post {
+                if (popup == null) { busy = false; return@post }
+                busy = false
+                setBusy(false, res.getOrNull() ?: (res.exceptionOrNull()?.message ?: "Failed"))
+            }
+        }.start()
+    }
+
+    private fun sendTo(view: View, ime: LatinIME, connection: RichInputConnection, target: HermesMac.Target) {
+        if (isBlocked(ime)) { setBusy(false, "Off in password / e-mail fields"); return }
+        val text = textForSend(view, ime, connection)
+        if (text.isNullOrBlank()) { setBusy(false, "Nothing to send \u2014 type or select text first"); return }
+        netTask(view, "Sending\u2026") { ep, tk -> HermesMac.send(ep, tk, target, text) }
+    }
+
+    private fun sendToMac(view: View, ime: LatinIME, connection: RichInputConnection) {
+        if (isBlocked(ime)) { setBusy(false, "Off in password / e-mail fields"); return }
+        val text = textForSend(view, ime, connection)
+        if (text.isNullOrBlank()) { setBusy(false, "Nothing to send \u2014 type, select or copy text first"); return }
+        netTask(view, "Sending to Mac\u2026") { ep, tk -> HermesMac.sendToMac(ep, tk, text) }
+    }
+
+    private fun fetchMacClips(view: View, ime: LatinIME, connection: RichInputConnection) {
+        if (busy) return
+        val ctx = view.context.applicationContext
+        val endpoint = HermesSettings.endpoint(ctx); val token = HermesSettings.token(ctx)
+        if (endpoint.isBlank() || token.isNullOrBlank()) { setBusy(false, "Set endpoint + token in the Thoth Keyboard app"); return }
+        setBusy(true, "Getting Mac clips\u2026")
+        Thread {
+            val res = try { Result.success(HermesMac.macClips(endpoint, token)) } catch (e: HermesException) { Result.failure(e) }
+            main.post {
+                if (popup == null) { busy = false; return@post }
+                busy = false
+                val list = res.getOrNull()
+                if (list == null) { setBusy(false, res.exceptionOrNull()?.message ?: "Failed"); return@post }
+                macClips = list
+                page = Page.CLIPS
+                statusText = if (list.isEmpty()) "Mac clipboard is empty" else "Tap a clip to insert it"
+                render(view, ime, connection, true)
+                scrollRef?.scrollTo(0, 0)
+            }
+        }.start()
+    }
+
+    /** Casting etc.: first tap arms the chip ("Tap again: ..."), the second tap fires. Never fires on a single tap. */
+    private fun shortcut(view: View, ime: LatinIME, connection: RichInputConnection, s: HermesMac.Shortcut) {
+        if (busy) return
+        if (armed != s.wire) {
+            armed = s.wire
+            statusText = "Tap again to confirm"
+            render(view, ime, connection, true)
+            return
+        }
+        armed = null
+        render(view, ime, connection, true)
+        netTask(view, "Working\u2026") { ep, tk -> HermesMac.action(ep, tk, s) }
+    }
+
+    /** Voice key: opens Isha (the voice assistant app) \u2014 nothing is recorded by the keyboard itself. */
+    private fun openVoice(view: View) {
+        val ctx = view.context
+        val intent = ctx.packageManager.getLaunchIntentForPackage("com.iamgitgo.isha")
+        if (intent == null) { setBusy(false, "Isha app is not installed"); return }
+        intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        try { ctx.startActivity(intent); dismiss() } catch (_: Exception) { setBusy(false, "Could not open Isha") }
     }
 }
