@@ -28,8 +28,13 @@ def _atomic_write(path: str, data: str) -> None:
     os.replace(tmp, path)
 
 
+def _plain(text: str) -> str:
+    """Vault-safe plain text: angle brackets and %% would break Obsidian rendering / queue parsing."""
+    return text.replace("<", "").replace(">", "").replace("%%", "%")
+
+
 def _oneline(text: str, limit: int = 600) -> str:
-    return re.sub(r"\s+", " ", text).strip()[:limit]
+    return re.sub(r"\s+", " ", _plain(text)).strip()[:limit]
 
 
 def send_text(target: str, text: str, now: datetime.datetime | None = None) -> str:
@@ -69,7 +74,7 @@ def send_text(target: str, text: str, now: datetime.datetime | None = None) -> s
             first = _oneline(text, 40) or "note"
             slug = re.sub(r"[^A-Za-z0-9]+", "-", first).strip("-")[:30] or "note"
             path = os.path.join(CAPTURE_DIR, f"{now.strftime('%Y-%m-%d %H%M%S')} {slug}.md")
-            _atomic_write(path, f"---\ntype: capture\nsource: thoth-keyboard\ncreated: {now.isoformat(timespec='seconds')}\nstatus: inbox\n---\n\n{text}\n")
+            _atomic_write(path, f"---\ntype: capture\nsource: thoth-keyboard\ncreated: {now.isoformat(timespec='seconds')}\nstatus: inbox\n---\n\n{_plain(text)}\n")
             return "Saved to Obsidian inbox"
     raise ValueError("unknown target")
 

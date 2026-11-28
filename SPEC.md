@@ -37,5 +37,11 @@ Phase 4: Clipboard history synced with Mac + send-to-Mac key; per-app toolbar pr
 ## Swipe typing
 HeliBoard supports glide typing, but needs Google's closed glide library (libjni_latinimegoogle.so), which is NOT bundled. Options: (a) user-supplied lib extracted from own Gboard (HeliBoard's documented way; personal use only), (b) open-source glide engine. Deva: try (a) first, report whether it works on S26; do not redistribute the lib.
 
+## Swipe: my words first (DONE 11-28)
+Closed glide lib untouched; one class `hermes/MyWords.kt` re-ranks its candidates: replace map, block list, own words (always-prefer + brand names) first, then seed + Hinglish roman words. User-editable lists live in the Thoth Keyboard settings app. Hinglish/own words are accepted by the Thoth spell checker (no red underline). On-device, no logging, no network. Diff kept small: 3 one-line hooks in HeliBoard files (Suggest.kt, AndroidSpellCheckerService.java, LatinIME.java) + settings fields. Rebase note: re-apply those 3 lines if upstream moves them.
+
+## Decisions (Amit, 11-28, later)
+- Obsidian capture -> Agent Log/Keyboard Inbox/ (separate from MainSync). To Hermes queues a real Q task, plain text only (no angle brackets), tap-only. Yoga on TV = arm, then second tap.
+
 ## Frequent-words personalization
 HeliBoard already learns words you type (on-device). Add: (1) one-time seed of the user dictionary from Amit's own writing (Telegram/Hermes chat text, Hinglish roman words, product/brand names like MON FRAGRANCE, Astral, Isha, Tailscale), built on the Mac, imported as a personal dictionary file; (2) boost recent/frequent words in suggestions; (3) Hinglish roman words suggested without red correction. All on-device after import; no keystroke upload ever.

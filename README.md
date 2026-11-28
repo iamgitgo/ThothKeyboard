@@ -41,6 +41,13 @@ Main strip now ends with **Send ▸** and **Mac ▸** pages (profile chips lead 
 ## Swipe typing (personal use only)
 Settings -> Advanced -> Load gesture typing library -> pick `libjni_latinimegoogle.so` (arm64). The lib is Google's closed-source glide library; it is **not in this repo** (`gboard-lib-private/` and `*.so` are git-ignored; never redistribute). Current Gboard (18.x) no longer ships that file (glide is merged into a 34 MB `libintegrated_shared_object.so` with no HeliBoard-compatible symbols), so the lib used is the same `swypelibs` build that HeliBoard's README points to.
 
+## My words first (swipe ranking layer)
+The Google glide library stays a closed binary. After it returns its candidate words, `hermes/MyWords.kt` re-ranks them (all on-device, no network, no text logging). It is hooked in at three one-line spots: `Suggest.getSuggestedWordsForBatchInput` (rerank), `AndroidSpellCheckerService.isValidWord` (own words never red-underlined) and `LatinIME` (init). Order: replace-map swaps, blocked words dropped, then **your list** (always-prefer + brand names: MON FRAGRANCE, Astral, Isha, Tailscale, Hermes, Thoth, Deva, Obsidian, KeyboardHermes), then seed vocabulary + bundled Hinglish roman words (`assets/hermes_hinglish_words.txt`, words of 3+ letters), then everything else; each group keeps the engine's order. Only words the engine actually returns can be promoted.
+- Edit in the Thoth Keyboard app (bottom of the screen, then Save): **My words** (one per line, also fixes capitalization), **Replace map** (`swiped word -> preferred spelling`, one per line; `=` also works), **Block list** (one word per line).
+- Red underline: Android only asks Thoth's spell checker if you pick it: Settings -> General management -> Keyboard list and default -> Spell checker -> Thoth Keyboard. Then Hinglish words (the bundled list, seed words, your list) are accepted. Samsung's own checker flags Hinglish; it is not ours to change.
+- Pitfall: after `adb install -r`, Android can leave the spell-checker binding dead (no underlines at all); reboot the phone or reselect the checker after a reboot.
+- Tested on the S26 (screenshots `shots/mywords-*`): swipe i-s-h-a: raw engine strip OSHA / issues / ISNA, field gets **Isha**; block `osha` removes it; replace `issues -> Thoth` shows Thoth. Unit test: `AppProfileTest` (upstream `InputTest.kt` does not compile on HeliBoard head, move it aside to run unit tests).
+
 ## Hard rules
 No auto-send, no text logging, no analytics, network only to the configured endpoint, 30 s timeout off the main thread. AI only on tap; blocked in password / e-mail fields.
 
@@ -50,4 +57,6 @@ No auto-send, no text logging, no analytics, network only to the configured endp
 - Swipe typing via the glide lib: DONE (verified: gesture across h-e-l-l-o typed "hello").
 - Phase 2 (snippets + blanks, date/time, calc/currency, extra tones, reply-for-me, Telegram): DONE, screenshots in `shots/`.
 - Phases 3-4 (send to Hermes / Open Loops / Obsidian, Isha voice key, TV + Nest Hub shortcuts, Mac clipboard, per-app profiles): DONE in one APK `ThothKeyboard-phase3-4-debug.apk`, screenshots 30-56 in `shots/`. Not live-tested: WhatsApp profile (WhatsApp sat on a Google-backup setup screen; same code path as Telegram, which passed).
+- My-words-first swipe ranking + settings lists (11-28): DONE, APK `ThothKeyboard-mywords-debug.apk`. Decisions confirmed by Amit 11-28: vault capture goes to `Agent Log/Keyboard Inbox/`; To Hermes queues a real Q task (plain text only, angle brackets and %% stripped, tap-only); Yoga on TV stays arm then second tap.
+- WhatsApp profile: WhatsApp on the S26 has no account yet (new-user setup), so no live field test. Profile choice is by package name: covered by `AppProfileTest` (com.whatsapp, .w4b) and the identical switch proven live in Telegram (strip: Reply for me, Telegram, Fix, Hinglish, Casual; `shots/mywords-12-telegram-profile-strip.png`). Re-test once WhatsApp is set up.
 - Setup screen wording now says right end (it never said left in the code; the text is now explicit).

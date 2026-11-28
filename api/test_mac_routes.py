@@ -14,6 +14,12 @@ class T(unittest.TestCase):
         m.send_text("hermes", "call  Rahul\nabout   boxes", NOW)
         self.assertIn("- [ ] Q From keyboard 2026-11-28 17:00: call Rahul about boxes\n", open(m.HERMES_QUEUE).read())
 
+    def test_hermes_plain_text_only(self):
+        m.send_text("hermes", "fix <b>this</b> %% x > y", NOW)
+        line = open(m.HERMES_QUEUE).read().splitlines()[-1]
+        self.assertNotIn("<", line); self.assertNotIn(">", line); self.assertNotIn("%%", line)
+        self.assertTrue(line.endswith("fix bthis/b % x y"))
+
     def test_loop_twice(self):
         m.send_text("loop", "idea one", NOW); m.send_text("loop", "idea two", NOW)
         b = open(m.OPEN_LOOPS).read()
