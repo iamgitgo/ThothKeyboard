@@ -49,5 +49,5 @@ No auto-send, no text logging, no analytics, network only to the configured endp
 - Rename to Thoth Keyboard, AI key visible by default, first-run screen: DONE, screenshots in `shots/`.
 - Swipe typing via the glide lib: DONE (verified: gesture across h-e-l-l-o typed "hello").
 - Phase 2 (snippets + blanks, date/time, calc/currency, extra tones, reply-for-me, Telegram): DONE, screenshots in `shots/`.
-- Phases 3-4 (send to Hermes / Open Loops / Obsidian, Isha voice key, TV + Nest Hub shortcuts, Mac clipboard, per-app profiles): DONE in one APK `ThothKeyboard-phase3-4-debug.apk`, screenshots 30-55 in `shots/`. Not live-tested: WhatsApp profile (WhatsApp sat on a Google-backup setup screen; same code path as Telegram, which passed).
+- Phases 3-4 (send to Hermes / Open Loops / Obsidian, Isha voice key, TV + Nest Hub shortcuts, Mac clipboard, per-app profiles): DONE in one APK `ThothKeyboard-phase3-4-debug.apk`, screenshots 30-56 in `shots/`. Not live-tested: WhatsApp profile (WhatsApp sat on a Google-backup setup screen; same code path as Telegram, which passed).
 - Setup screen wording now says right end (it never said left in the code; the text is now explicit).
