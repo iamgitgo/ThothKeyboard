@@ -31,8 +31,8 @@ QS tile, Glance widget, voice, clipboard history changes, Play Store.
 ## Full feature list (phased; each phase ships a working APK)
 Phase 1 (v0): AI key + 4 modes + settings + password-field block. Swipe typing (see below). Personal word learning.
 Phase 2: Saved snippets + fill-in snippets ([name] blanks, tap through); date/time stamps; quick calculator/currency (type '5000 INR to USD' -> insert answer); extra tones; Reply-for-me; Telegram-length (1-3 lines).
-Phase 3: Send-to-Hermes key (text -> Hermes inbox / bot queue / Open Loops); Capture-to-Obsidian; voice key (to Isha/Hermes); shortcut keys (yoga cast LR TV, Nest Hub cast, open chats) via existing s26/Tailscale hooks.
-Phase 4: Clipboard history synced with Mac + send-to-Mac key; per-app toolbar profiles (WhatsApp/Telegram/browser).
+Phase 3: Send-to-Hermes key (text -> Hermes inbox / bot queue / Open Loops); Capture-to-Obsidian; voice key (to Isha/Hermes); shortcut keys (yoga cast LR TV, Nest Hub cast, open chats) via existing s26/Tailscale hooks.  [DONE 11-28, see README]
+Phase 4: Clipboard history synced with Mac + send-to-Mac key; per-app toolbar profiles (WhatsApp/Telegram/browser).  [DONE 11-28, see README]
 
 ## Swipe typing
 HeliBoard supports glide typing, but needs Google's closed glide library (libjni_latinimegoogle.so), which is NOT bundled. Options: (a) user-supplied lib extracted from own Gboard (HeliBoard's documented way; personal use only), (b) open-source glide engine. Deva: try (a) first, report whether it works on S26; do not redistribute the lib.

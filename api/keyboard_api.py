@@ -16,6 +16,8 @@ import subprocess
 import sys
 import time
 import urllib.request
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import mac_routes  # phases 3-4: send / capture / actions / clipboard
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -162,10 +164,48 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e:
                 print(f"fx base={base} ERR {type(e).__name__}", flush=True)
                 return self._send(502, {"error": "rates unavailable"})
+        if self.path == "/v1/clip":
+            if not self._authed():
+                return self._send(401, {"error": "bad token"})
+            try:
+                return self._send(200, {"items": mac_routes.clip_list()})
+            except Exception as e:
+                print(f"clip list ERR {type(e).__name__}", flush=True)
+                return self._send(502, {"error": "clipboard unavailable"})
         self._send(404, {"error": "not found"})
+
+    def _phase34(self):
+        """/v1/send {target: hermes|loop|vault}, /v1/action {name}, POST /v1/clip. Never logs text."""
+        n = int(self.headers.get("Content-Length", "0"))
+        if n <= 0 or n > 40000:
+            return self._send(400, {"error": "bad size"})
+        try:
+            req = json.loads(self.rfile.read(n))
+            if self.path == "/v1/send":
+                target = str(req.get("target", ""))
+                msg = mac_routes.send_text(target, str(req.get("text", "")))
+                print(f"send target={target} 200", flush=True)
+                return self._send(200, {"result": msg})
+            if self.path == "/v1/clip":
+                mac_routes.clip_push(str(req.get("text", "")))
+                print("clip push 200", flush=True)
+                return self._send(200, {"result": "Sent to Mac clipboard"})
+            name = str(req.get("name", ""))
+            msg = mac_routes.action(name)
+            print(f"action name={name} 200", flush=True)
+            return self._send(200, {"result": msg})
+        except ValueError as e:
+            return self._send(400, {"error": str(e)[:60]})
+        except Exception as e:  # never include text
+            print(f"{self.path} ERR {type(e).__name__}", flush=True)
+            return self._send(502, {"error": "failed"})
 
     def do_POST(self):
         t0 = time.time()
+        if self.path in ("/v1/send", "/v1/action", "/v1/clip"):
+            if not self._authed():
+                return self._send(401, {"error": "bad token"})
+            return self._phase34()
         if self.path != "/v1/rewrite":
             return self._send(404, {"error": "not found"})
         if not self._authed():
