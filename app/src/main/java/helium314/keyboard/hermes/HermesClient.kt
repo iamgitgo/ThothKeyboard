@@ -16,16 +16,22 @@ enum class HermesMode(val wire: String, val label: String, val more: Boolean = f
     FIRM("firm", "Firm", true),
     CASUAL("casual", "Casual", true),
     EXPAND("expand", "Expand", true),
+    FORMAL("formal", "Formal", true),
+    FRIENDLY("friendly", "Friendly", true),
+    CONFIDENT("confident", "Confident", true),
+    APOLOGY("apology", "Apologetic", true),
+    REPLY("reply", "Reply for me", true),
+    TELEGRAM("telegram", "Telegram", true),
 }
 
 class HermesException(message: String) : Exception(message)
 
 object HermesClient {
-    const val TIMEOUT_MS = 15_000
+    const val TIMEOUT_MS = 30_000
 
     /** Blocking call: run OFF the main thread. Never logs text. */
     fun rewrite(endpoint: String, token: String, text: String, mode: HermesMode): String {
-        if (endpoint.isBlank() || token.isBlank()) throw HermesException("Set endpoint + token in KeyboardHermes settings")
+        if (endpoint.isBlank() || token.isBlank()) throw HermesException("Set endpoint + token in the Thoth Keyboard app")
         val conn = try {
             URL("$endpoint/v1/rewrite").openConnection() as HttpURLConnection
         } catch (_: Exception) { throw HermesException("Bad endpoint URL") }
@@ -45,7 +51,7 @@ object HermesClient {
             val res = conn.inputStream.bufferedReader().use { it.readText() }
             return JSONObject(res).optString("result").ifBlank { throw HermesException("Empty reply") }
         } catch (e: HermesException) { throw e
-        } catch (_: java.net.SocketTimeoutException) { throw HermesException("Timed out (15s)")
+        } catch (_: java.net.SocketTimeoutException) { throw HermesException("Timed out (30s)")
         } catch (_: java.io.IOException) { throw HermesException("Can't reach Hermes (offline / Tailscale off?)")
         } catch (_: Exception) { throw HermesException("Failed") }
         finally { conn.disconnect() }

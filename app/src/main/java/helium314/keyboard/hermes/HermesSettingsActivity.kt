@@ -85,11 +85,20 @@ class HermesSettingsActivity : Activity() {
         }
         col.addView(spinner)
 
+        col.addView(label("Snippets \u2014 one per line: name | text. Blanks: {name} (tap Next blank on the keyboard)"))
+        val snippets = EditText(this).apply {
+            setText(HermesSnippets.raw(context))
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            minLines = 4; gravity = android.view.Gravity.TOP
+        }
+        col.addView(snippets)
+
         status = TextView(this).apply { setPadding(0, pad, 0, 0) }
         fun save() {
             HermesSettings.setEndpoint(this, endpoint.text.toString())
             if (token.text.isNotBlank()) { HermesSettings.setToken(this, token.text.toString()); token.setText("") }
             HermesSettings.setDefaultMode(this, modes[spinner.selectedItemPosition])
+            HermesSnippets.save(this, snippets.text.toString())
         }
         col.addView(Button(this).apply {
             text = "Save"
