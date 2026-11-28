@@ -774,6 +774,7 @@ public class LatinIME extends InputMethodService implements
         super.onStartInputView(editorInfo, restarting);
         helium314.keyboard.hermes.HermesController.INSTANCE.onFieldChanged();
         helium314.keyboard.hermes.SeedDictionary.INSTANCE.importOnce(this);
+        helium314.keyboard.hermes.MyWords.INSTANCE.init(this);
 
         setGestureDataGatheringMode(editorInfo, restarting);
 

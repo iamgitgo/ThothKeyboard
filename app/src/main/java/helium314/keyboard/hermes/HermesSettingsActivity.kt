@@ -93,8 +93,20 @@ class HermesSettingsActivity : Activity() {
         }
         col.addView(snippets)
 
+        col.addView(label("My words (swipe) \u2014 always prefer, one per line"))
+        fun multi(t: String) = EditText(this).apply {
+            setText(t); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            minLines = 3; gravity = android.view.Gravity.TOP
+        }
+        val prefer = multi(MyWords.raw(this, "prefer", MyWords.DEFAULT_PREFER)); col.addView(prefer)
+        col.addView(label("Replace map \u2014 one per line: swiped word -> preferred spelling"))
+        val replace = multi(MyWords.raw(this, "replace", MyWords.DEFAULT_REPLACE)); col.addView(replace)
+        col.addView(label("Block list \u2014 words that never appear when swiping, one per line"))
+        val block = multi(MyWords.raw(this, "block", MyWords.DEFAULT_BLOCK)); col.addView(block)
+
         status = TextView(this).apply { setPadding(0, pad, 0, 0) }
         fun save() {
+            MyWords.save(this, prefer.text.toString(), replace.text.toString(), block.text.toString())
             HermesSettings.setEndpoint(this, endpoint.text.toString())
             if (token.text.isNotBlank()) { HermesSettings.setToken(this, token.text.toString()); token.setText("") }
             HermesSettings.setDefaultMode(this, modes[spinner.selectedItemPosition])

@@ -141,6 +141,8 @@ public final class AndroidSpellCheckerService extends SpellCheckerService
     }
 
     public boolean isValidWord(final Locale locale, final String word) {
+        helium314.keyboard.hermes.MyWords.INSTANCE.init(this);
+        if (helium314.keyboard.hermes.MyWords.INSTANCE.isOwn(word)) return true; // Thoth: own/Hinglish words never underlined
         mSemaphore.acquireUninterruptibly();
         try {
             DictionaryFacilitator dictionaryFacilitatorForLocale = mDictionaryFacilitatorCache.get(locale);
