@@ -1,0 +1,177 @@
+#!/usr/bin/env python3
+"""KeyboardHermes API: tiny token-locked rewrite route (Tailscale only).
+
+POST /v1/rewrite   {"text": "...", "mode": "fix|shorter|hinglish|translate|polite|firm|casual|expand|reply|telegram"}
+                   -> {"result": "..."}
+GET  /health       -> {"ok": true}
+
+Rules: Bearer token required (constant-time compare), binds ONLY to the Tailscale IP,
+NEVER logs request or response text (only mode + status + ms), stdlib only.
+LLM: local LM Studio (OpenAI-compatible). Model auto-picked unless KB_MODEL is set.
+"""
+import hmac
+import json
+import os
+import subprocess
+import sys
+import time
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+TOKEN_FILE = os.environ.get("KB_TOKEN_FILE", os.path.join(HERE, ".token"))
+PORT = int(os.environ.get("KB_PORT", "8651"))
+LM_BASE = os.environ.get("KB_LM_BASE", "http://127.0.0.1:49493/v1")
+LM_MODEL = os.environ.get("KB_MODEL", "")
+MAX_CHARS = 6000
+LLM_TIMEOUT = 40
+
+PROMPTS = {
+    "fix": "Fix spelling, grammar and punctuation. Keep the meaning, tone, language and any Hinglish words exactly as the writer intended. Change as little as possible.",
+    "shorter": "Make this shorter and clearer. Keep the meaning and the language/tone. Remove filler.",
+    "hinglish": "Rewrite in simple, natural Hinglish (Hindi written in Roman letters mixed with easy English), the way a friendly person texts. Keep names and numbers.",
+    "translate": "If the text is English, translate it to Hindi written in Roman letters (Hinglish-style, no Devanagari). If it is Hindi/Hinglish, translate it to natural English.",
+    "polite": "Rewrite to sound polite and warm. Keep the meaning and language.",
+    "firm": "Rewrite to sound firm and clear but not rude. Keep the meaning and language.",
+    "casual": "Rewrite to sound casual and friendly. Keep the meaning and language.",
+    "expand": "Expand into a fuller, clearer message. Keep the meaning and language. Do not invent facts.",
+    "reply": "The text is a message received. Write a short, natural reply the user could send. Match the language of the message.",
+    "telegram": "Rewrite as a Telegram-style message of 1 to 3 short lines. Keep the meaning and language.",
+}
+SYSTEM = ("You are a writing assistant inside a phone keyboard. Output ONLY the rewritten text: "
+          "no quotes, no preface, no explanation, no markdown. Never add new facts.\nTask: ")
+
+
+def load_token() -> str:
+    with open(TOKEN_FILE) as f:
+        return f.read().strip()
+
+
+def tailscale_ip() -> str:
+    ip = os.environ.get("KB_BIND")
+    if ip:
+        return ip
+    for cmd in (["tailscale", "ip", "-4"], ["/Applications/Tailscale.app/Contents/MacOS/Tailscale", "ip", "-4"]):
+        try:
+            out = subprocess.run(cmd, capture_output=True, text=True, timeout=5).stdout.split()
+            if out:
+                return out[0]
+        except Exception:
+            pass
+    raise SystemExit("no tailscale IP found; refusing to bind to anything else")
+
+
+def lm_headers() -> dict:
+    """LM Studio needs a bearer token: env LM_API_KEY or ~/.hermes/.env (never logged)."""
+    h = {"Content-Type": "application/json"}
+    tok = os.environ.get("LM_API_KEY", "")
+    if not tok:
+        try:
+            for line in open(os.path.expanduser("~/.hermes/.env")):
+                if line.startswith("LM_API_KEY="):
+                    tok = line.split("=", 1)[1].strip().strip('"').strip("'")
+        except OSError:
+            pass
+    if tok:
+        h["Authorization"] = f"Bearer {tok}"
+    return h
+
+
+def pick_model() -> str:
+    if LM_MODEL:
+        return LM_MODEL
+    req0 = urllib.request.Request(f"{LM_BASE}/models", headers=lm_headers())
+    with urllib.request.urlopen(req0, timeout=5) as r:
+        ids = [m["id"] for m in json.load(r)["data"]]
+    ids = [i for i in ids if "embed" not in i.lower()]
+    for pref in ("qwen3.8", "qwen3.6", "qwen"):
+        for i in ids:
+            if pref in i.lower():
+                return i
+    return ids[0]
+
+
+def rewrite(text: str, mode: str) -> str:
+    body = {
+        "model": pick_model(),
+        "messages": [{"role": "system", "content": SYSTEM + PROMPTS[mode]},
+                     {"role": "user", "content": text}],
+        "temperature": 0.3,
+        "max_tokens": 1200,
+        "chat_template_kwargs": {"enable_thinking": False},
+    }
+    req = urllib.request.Request(f"{LM_BASE}/chat/completions", data=json.dumps(body).encode(),
+                                 headers=lm_headers())
+    with urllib.request.urlopen(req, timeout=LLM_TIMEOUT) as r:
+        out = json.load(r)["choices"][0]["message"]["content"] or ""
+    # strip any leaked <think> block
+    if "</think>" in out:
+        out = out.split("</think>", 1)[1]
+    return out.strip().strip('"').strip()
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "KeyboardHermesAPI"
+
+    def log_message(self, *a):  # never log request lines
+        pass
+
+    def _send(self, code, obj):
+        data = json.dumps(obj, ensure_ascii=False).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _authed(self) -> bool:
+        got = self.headers.get("Authorization", "")
+        return got.startswith("Bearer ") and hmac.compare_digest(got[7:].strip(), self.server.token)
+
+    def do_GET(self):
+        if self.path == "/health":
+            return self._send(200, {"ok": True})
+        self._send(404, {"error": "not found"})
+
+    def do_POST(self):
+        t0 = time.time()
+        if self.path != "/v1/rewrite":
+            return self._send(404, {"error": "not found"})
+        if not self._authed():
+            return self._send(401, {"error": "bad token"})
+        mode = "?"
+        try:
+            n = int(self.headers.get("Content-Length", "0"))
+            if n <= 0 or n > 40000:
+                return self._send(400, {"error": "bad size"})
+            req = json.loads(self.rfile.read(n))
+            text, mode = str(req.get("text", "")), str(req.get("mode", ""))
+            if mode not in PROMPTS:
+                return self._send(400, {"error": "unknown mode"})
+            if not text.strip():
+                return self._send(400, {"error": "empty text"})
+            if len(text) > MAX_CHARS:
+                return self._send(413, {"error": f"text over {MAX_CHARS} chars"})
+            result = rewrite(text, mode)
+            if not result:
+                return self._send(502, {"error": "empty result"})
+            self._send(200, {"result": result})
+            print(f"rewrite mode={mode} 200 {int((time.time()-t0)*1000)}ms", flush=True)
+        except Exception as e:  # never include text in errors
+            print(f"rewrite mode={mode} ERR {type(e).__name__}", flush=True)
+            try:
+                self._send(502, {"error": "model unavailable"})
+            except Exception:
+                pass
+
+
+def main():
+    ip = tailscale_ip()
+    srv = ThreadingHTTPServer((ip, PORT), Handler)
+    srv.token = load_token()
+    print(f"keyboard-api listening on {ip}:{PORT}", flush=True)
+    srv.serve_forever()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

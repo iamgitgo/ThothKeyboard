@@ -1,0 +1,41 @@
+# KeyboardHermes: HeliBoard fork with "Send to Hermes" toolbar key (v0)
+
+Goal: on S26 Ultra, one tap in the keyboard toolbar rewrites the text in the field via Hermes/local AI, then replaces it. Opt-in per tap only.
+
+## Base
+Fork github.com/Helium314/HeliBoard (Kotlin, GPL-3). Fork to iamgitgo/KeyboardHermes. Distinct applicationId (e.g. org.hermes.keyboard) so it installs beside stock. Keep diff small; rebase on upstream occasionally.
+
+## v0 features (thin)
+1. One toolbar key "AI" (uses HeliBoard's existing toolbar-key mechanism).
+2. Tap opens a small strip of 4 modes: Fix, Shorter, Hinglish-simple, Translate EN<->HI(roman).
+3. Takes selected text, else the whole field text. Sends to Hermes endpoint, shows result, replaces on tap (Undo available).
+4. Settings page: endpoint URL, token, default mode. Token stored in Android Keystore/EncryptedSharedPreferences.
+
+## Hard rules
+- Never send anything automatically. Only after tap.
+- Disabled in password / numeric-password / email-address-type fields (check InputType + EditorInfo flags). Show disabled state.
+- No logging of typed or returned text. No analytics. Network only to the configured endpoint (Tailscale).
+- Network call off the main thread, timeout 15s, clear error on failure; keyboard must never freeze.
+
+## Decisions (Amit, 11-28)
+- Endpoint: NEW tiny Hermes API route, token-locked, Tailscale only. APPROVED.
+- 4 modes (Fix, Shorter, Hinglish-simple, Translate EN<->HI roman) APPROVED. Extra tones (Polite/Firm/Casual/Expand) in a 'more' row.
+- Amit approved building ALL features below, phased. Priority: ahead of Film Lab queue.
+
+## Build/test
+Mac has NO JDK or Android SDK yet: install JDK 17 + cmdline-tools via brew first (state it, no surprises). Build debug APK, install via ~/bin/s26 wireless ADB (never ask for port; see skill known-abilities). Verify on phone: toolbar key appears, rewrite works, password field blocked, offline fails gracefully.
+
+## Out of scope v0
+QS tile, Glance widget, voice, clipboard history changes, Play Store.
+
+## Full feature list (phased; each phase ships a working APK)
+Phase 1 (v0): AI key + 4 modes + settings + password-field block. Swipe typing (see below). Personal word learning.
+Phase 2: Saved snippets + fill-in snippets ([name] blanks, tap through); date/time stamps; quick calculator/currency (type '5000 INR to USD' -> insert answer); extra tones; Reply-for-me; Telegram-length (1-3 lines).
+Phase 3: Send-to-Hermes key (text -> Hermes inbox / bot queue / Open Loops); Capture-to-Obsidian; voice key (to Isha/Hermes); shortcut keys (yoga cast LR TV, Nest Hub cast, open chats) via existing s26/Tailscale hooks.
+Phase 4: Clipboard history synced with Mac + send-to-Mac key; per-app toolbar profiles (WhatsApp/Telegram/browser).
+
+## Swipe typing
+HeliBoard supports glide typing, but needs Google's closed glide library (libjni_latinimegoogle.so), which is NOT bundled. Options: (a) user-supplied lib extracted from own Gboard (HeliBoard's documented way; personal use only), (b) open-source glide engine. Deva: try (a) first, report whether it works on S26; do not redistribute the lib.
+
+## Frequent-words personalization
+HeliBoard already learns words you type (on-device). Add: (1) one-time seed of the user dictionary from Amit's own writing (Telegram/Hermes chat text, Hinglish roman words, product/brand names like MON FRAGRANCE, Astral, Isha, Tailscale), built on the Mac, imported as a personal dictionary file; (2) boost recent/frequent words in suggestions; (3) Hinglish roman words suggested without red correction. All on-device after import; no keystroke upload ever.
