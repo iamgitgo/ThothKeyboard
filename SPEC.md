@@ -1,9 +1,9 @@
-# KeyboardHermes: HeliBoard fork with "Send to Hermes" toolbar key (v0)
+# Thoth Keyboard: HeliBoard fork with "Send to Hermes" toolbar key (v0)
 
 Goal: on S26 Ultra, one tap in the keyboard toolbar rewrites the text in the field via Hermes/local AI, then replaces it. Opt-in per tap only.
 
 ## Base
-Fork github.com/Helium314/HeliBoard (Kotlin, GPL-3). Fork to iamgitgo/KeyboardHermes. Distinct applicationId (e.g. org.hermes.keyboard) so it installs beside stock. Keep diff small; rebase on upstream occasionally.
+Fork github.com/Helium314/HeliBoard (Kotlin, GPL-3). Fork to iamgitgo/ThothKeyboard. Distinct applicationId (e.g. org.thoth.keyboard) so it installs beside stock. Keep diff small; rebase on upstream occasionally.
 
 ## v0 features (thin)
 1. One toolbar key "AI" (uses HeliBoard's existing toolbar-key mechanism).

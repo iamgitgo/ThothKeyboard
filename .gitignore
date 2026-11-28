@@ -1,2 +1,5 @@
 app/
 .DS_Store
+gboard-lib-private/
+*.so
+ThothKeyboard-*.apk

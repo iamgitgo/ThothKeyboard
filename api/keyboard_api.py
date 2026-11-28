@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""KeyboardHermes API: tiny token-locked rewrite route (Tailscale only).
+"""Thoth Keyboard API: tiny token-locked rewrite route (Tailscale only).
 
 POST /v1/rewrite   {"text": "...", "mode": "fix|shorter|hinglish|translate|polite|firm|casual|expand|reply|telegram"}
                    -> {"result": "..."}
@@ -35,6 +35,10 @@ PROMPTS = {
     "firm": "Rewrite to sound firm and clear but not rude. Keep the meaning and language.",
     "casual": "Rewrite to sound casual and friendly. Keep the meaning and language.",
     "expand": "Expand into a fuller, clearer message. Keep the meaning and language. Do not invent facts.",
+    "formal": "Rewrite in a formal, professional tone. Keep the meaning and language.",
+    "friendly": "Rewrite in a warm, friendly tone. Keep the meaning and language.",
+    "confident": "Rewrite to sound confident and direct, without hedging. Keep the meaning and language.",
+    "apology": "Rewrite as a sincere, short apology. Keep the meaning and language. Do not invent reasons.",
     "reply": "The text is a message received. Write a short, natural reply the user could send. Match the language of the message.",
     "telegram": "Rewrite as a Telegram-style message of 1 to 3 short lines. Keep the meaning and language.",
 }
@@ -110,8 +114,23 @@ def rewrite(text: str, mode: str) -> str:
     return out.strip().strip('"').strip()
 
 
+_FX_CACHE: dict = {}
+
+
+def fx_rates(base: str) -> dict:
+    hit = _FX_CACHE.get(base)
+    if hit and time.time() - hit[0] < 6 * 3600:
+        return hit[1]
+    with urllib.request.urlopen(f"https://open.er-api.com/v6/latest/{base}", timeout=10) as r:
+        data = json.load(r)
+    if data.get("result") != "success":
+        raise RuntimeError("fx feed error")
+    _FX_CACHE[base] = (time.time(), data["rates"])
+    return data["rates"]
+
+
 class Handler(BaseHTTPRequestHandler):
-    server_version = "KeyboardHermesAPI"
+    server_version = "ThothKeyboardAPI"
 
     def log_message(self, *a):  # never log request lines
         pass
@@ -131,6 +150,18 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/health":
             return self._send(200, {"ok": True})
+        if self.path.startswith("/v1/fx"):
+            # currency rates (cached 6h) from a public feed; no user text involved
+            if not self._authed():
+                return self._send(401, {"error": "bad token"})
+            base = self.path.partition("base=")[2][:3].upper() or "USD"
+            if not base.isalpha():
+                return self._send(400, {"error": "bad base"})
+            try:
+                return self._send(200, {"rates": fx_rates(base)})
+            except Exception as e:
+                print(f"fx base={base} ERR {type(e).__name__}", flush=True)
+                return self._send(502, {"error": "rates unavailable"})
         self._send(404, {"error": "not found"})
 
     def do_POST(self):

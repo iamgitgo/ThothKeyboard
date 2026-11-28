@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the personal seed dictionary for KeyboardHermes (runs on the Mac, once).
+"""Build the personal seed dictionary for Thoth Keyboard (runs on the Mac, once).
 
 Reads ONLY words (never sentences) from Amit's own typed messages in the Hermes state DB
 (sources: telegram / desktop / local / cli, role=user), counts them, adds brand/product names,
@@ -24,7 +24,7 @@ MAX_WORDS = 6000
 # brand / people / product names always included (typed capitalisation kept)
 ALWAYS = ["MON", "Mon", "Fragrance", "Aqua", "Holy", "Astral", "Isha", "Hermes", "Tailscale", "PerfumeLion",
           "Chitragupt", "Kris", "Dhev", "McAllen", "Shopify", "WooCommerce", "Obsidian", "Telegram", "Antigravity",
-          "Magnific", "Higgsfield", "Pacdora", "Accio", "Gemini", "Claude", "ChatGPT", "HeliBoard", "KeyboardHermes",
+          "Magnific", "Higgsfield", "Pacdora", "Accio", "Gemini", "Claude", "ChatGPT", "HeliBoard", "Thoth Keyboard",
           "Hinglish", "Synology", "Hostinger", "WordPress", "Stripe", "Samsung", "Raga"]
 
 WORD = re.compile(r"[A-Za-z][A-Za-z'\u2019]{1,23}")
