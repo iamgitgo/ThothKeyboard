@@ -16,6 +16,17 @@ import android.widget.TextView
 /** Plain settings page: endpoint URL, token (stored encrypted in Android Keystore), default mode, test button. */
 class HermesSettingsActivity : Activity() {
     private lateinit var status: TextView
+    private lateinit var setupStatus: TextView
+
+    override fun onResume() {
+        super.onResume()
+        val imm = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+        val enabled = imm.enabledInputMethodList.any { it.packageName == packageName }
+        val cur = android.provider.Settings.Secure.getString(contentResolver, android.provider.Settings.Secure.DEFAULT_INPUT_METHOD) ?: ""
+        val active = cur.startsWith("$packageName/")
+        setupStatus.text = (if (enabled) "\u2714 Enabled" else "\u2716 Not enabled yet") + "\n" +
+            (if (active) "\u2714 Active keyboard" else "\u2716 Not the active keyboard")
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -23,12 +34,32 @@ class HermesSettingsActivity : Activity() {
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad * 2, pad, pad) }
         fun label(t: String) = TextView(this).apply { text = t; textSize = 14f; setPadding(0, pad, 0, 4) }
 
-        col.addView(TextView(this).apply { text = "KeyboardHermes AI"; textSize = 22f })
+        col.addView(TextView(this).apply { text = "Thoth Keyboard"; textSize = 24f })
         col.addView(TextView(this).apply {
-            text = "Tap the AI key in the keyboard toolbar to rewrite text. Nothing is sent unless you tap a mode. " +
+            text = "Tap the AI key (next to the suggestions) to rewrite text. Nothing is sent unless you tap a mode. " +
                 "Disabled in password and e-mail fields. No text is logged."
             setPadding(0, 8, 0, 0)
         })
+
+        // ---- first-run setup: steps with live status ----
+        col.addView(label("Setup (3 steps)").apply { textSize = 18f })
+        setupStatus = TextView(this).apply { textSize = 15f; setPadding(0, 4, 0, 8) }
+        col.addView(setupStatus)
+        col.addView(Button(this).apply {
+            text = "1. Enable Thoth Keyboard"
+            setOnClickListener { startActivity(android.content.Intent(android.provider.Settings.ACTION_INPUT_METHOD_SETTINGS)) }
+        })
+        col.addView(Button(this).apply {
+            text = "2. Switch to Thoth Keyboard"
+            setOnClickListener { (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).showInputMethodPicker() }
+        })
+        col.addView(TextView(this).apply {
+            text = "3. Open any text field. The sparkle AI key sits at the right end of the suggestion strip; tap it for Fix / Shorter / Hinglish / EN\u2194HI. " +
+                "Then fill the endpoint + token below once."
+            setPadding(0, 8, 0, 0)
+        })
+        val tryField = EditText(this).apply { hint = "Try the keyboard here"; setSingleLine() }
+        col.addView(tryField)
 
         col.addView(label("Endpoint URL (Hermes keyboard route, Tailscale)"))
         val endpoint = EditText(this).apply {

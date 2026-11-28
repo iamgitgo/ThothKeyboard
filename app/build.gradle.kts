@@ -10,7 +10,7 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "org.hermes.keyboard"
+        applicationId = "org.thoth.keyboard"
         minSdk = 21
         targetSdk = 37
         versionCode = 4301
@@ -66,7 +66,7 @@ android {
             }
             variant.outputs.forEach { output ->
                 if (output is com.android.build.api.variant.impl.VariantOutputImpl) {
-                    output.outputFileName = "KeyboardHermes_${defaultConfig.versionName}-${variant.buildType}.apk"
+                    output.outputFileName = "ThothKeyboard_${defaultConfig.versionName}-${variant.buildType}.apk"
                 }
             }
         }

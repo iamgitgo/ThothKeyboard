@@ -8,7 +8,7 @@ SPDX-License-Identifier: Apache-2.0 AND GPL-3.0-only
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- KeyboardHermes: only used for the user-tapped AI rewrite to the configured Hermes endpoint -->
+    <!-- Thoth Keyboard: only used for the user-tapped AI rewrite to the configured Hermes endpoint -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.READ_USER_DICTIONARY" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
@@ -55,7 +55,7 @@ SPDX-License-Identifier: Apache-2.0 AND GPL-3.0-only
 
         <!-- Activities -->
         <activity android:name="helium314.keyboard.hermes.HermesSettingsActivity"
-                android:label="KeyboardHermes AI"
+                android:label="Thoth Keyboard"
                 android:theme="@android:style/Theme.DeviceDefault.DayNight"
                 android:exported="true">
             <intent-filter>

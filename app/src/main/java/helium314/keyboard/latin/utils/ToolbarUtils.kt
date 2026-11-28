@@ -138,8 +138,9 @@ val defaultToolbarPref by lazy {
             others.joinToString(Separators.ENTRY) { it.name + Separators.KV + false }
 }
 
-val defaultPinnedToolbarPref = entries.filterNot { it == CLOSE_HISTORY }.joinToString(Separators.ENTRY) {
-    it.name + Separators.KV + false
+val defaultPinnedToolbarPref = entries.filterNot { it == CLOSE_HISTORY }.sortedBy { if (it == AI) 0 else 1 }.joinToString(Separators.ENTRY) {
+    // Thoth Keyboard: the AI key is pinned (always visible beside the suggestions) on a fresh install
+    it.name + Separators.KV + (it == AI)
 }
 
 val defaultClipboardToolbarPref by lazy {
