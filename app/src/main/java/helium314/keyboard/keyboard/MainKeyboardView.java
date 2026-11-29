@@ -830,12 +830,13 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
         final String spaceText;
         if (!customText.isEmpty()) {
             spaceText = customText;
+        } else if (helium314.keyboard.hermes.ThothLang.INSTANCE.isHinglish()) {
+            // Thoth: checked BEFORE the debug-info branch (debug builds always hit that one first and hid the label)
+            spaceText = helium314.keyboard.hermes.ThothLang.INSTANCE.spaceLabel(""); // "Hinglish"
         } else if (DebugFlags.DEBUG_ENABLED) {
             final String l = KeyboardSwitcher.getInstance().getLocaleAndConfidenceInfo();
             spaceText = l != null ? l : layoutLanguageOnSpacebar(paint, keyboard.mId.getSubtype(), width);
         }
-        else if (helium314.keyboard.hermes.ThothLang.INSTANCE.isHinglish())
-            spaceText = helium314.keyboard.hermes.ThothLang.INSTANCE.spaceLabel(""); // "Hinglish"
         else
             spaceText = layoutLanguageOnSpacebar(paint, keyboard.mId.getSubtype(), width);
         paint.setTypeface(KeyboardTypeface.resolve(spaceText, Typeface.DEFAULT));

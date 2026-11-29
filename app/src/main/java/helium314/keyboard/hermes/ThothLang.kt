@@ -72,7 +72,9 @@ object ThothLang {
     fun keepAsTyped(typed: String): Boolean {
         if (mode != Mode.HINGLISH) return false
         val l = lex() ?: return false
-        return ThothHinglish.keepAsTyped(mode, l, typed)
+        // also while the user is still typing the start of a roman-Hindi word ("pa" -> pata): do not autocorrect to an English
+        // word (which also skipped the Hinglish suggestions; found on the S26)
+        return ThothHinglish.keepAsTyped(mode, l, typed) || (typed.length > 1 && l.completions(typed, 1).isNotEmpty())
     }
 
     /**

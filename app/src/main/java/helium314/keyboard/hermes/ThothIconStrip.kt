@@ -116,6 +116,9 @@ class ThothIconStrip(context: Context, attrs: android.util.AttributeSet?) : Line
         aiText?.setTextColor(if (offline) OFFLINE_TEXT else aiOnAccent)
         aiIcon?.setColorFilter(if (offline) OFFLINE_TEXT else aiOnAccent)
         aiIcon?.alpha = if (offline) 0.6f else 1f
+        // S26 check: "AI off" wrapped onto two lines. One line, no sparkle while offline, slightly smaller text.
+        aiIcon?.visibility = if (offline) View.GONE else View.VISIBLE
+        aiText?.apply { setSingleLine(true); maxLines = 1; textSize = if (offline) 13f else 15f }
         views["ai"]?.contentDescription = ThothPrivacy.aiDescription(offline)
     }
 
