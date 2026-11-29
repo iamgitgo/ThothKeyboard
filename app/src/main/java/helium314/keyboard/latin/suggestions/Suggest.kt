@@ -115,7 +115,7 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
         val firstOccurrenceOfTypedWordInSuggestions = SuggestedWordInfo.removeDupsAndTypedWord(capitalizedTypedWord, suggestionsContainer)
         makeFirstTwoSuggestionsNonEmoji(suggestionsContainer)
 
-        val (allowsToBeAutoCorrected, hasAutoCorrection) = shouldBeAutoCorrected(
+        val (allowsToBeAutoCorrected, hasAutoCorrectionRaw) = shouldBeAutoCorrected(
             trailingSingleQuotesCount,
             capitalizedTypedWord,
             suggestionsContainer.firstOrNull(),
@@ -132,6 +132,8 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
             firstOccurrenceOfTypedWordInSuggestions,
             typedWordFirstOccurrenceWordInfo
         )
+        // Thoth: roman Hindi (Hinglish mode) is never autocorrected away
+        val hasAutoCorrection = hasAutoCorrectionRaw && !helium314.keyboard.hermes.ThothLang.keepAsTyped(typedWordString)
         val typedWordInfo = SuggestedWordInfo(typedWordString, "", SuggestedWordInfo.MAX_SCORE,
             SuggestedWordInfo.KIND_TYPED, typedWordFirstOccurrenceWordInfo?.sourceDict ?: Dictionary.DICTIONARY_USER_TYPED,
             SuggestedWordInfo.NOT_AN_INDEX , SuggestedWordInfo.NOT_A_CONFIDENCE)
@@ -173,7 +175,11 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
             }
         }
         val isTypedWordValid = firstOccurrenceOfTypedWordInSuggestions > -1 || (!resultsArePredictions && !allowsToBeAutoCorrected)
-        return SuggestedWords(suggestionsList, suggestionResults.rawSuggestions, typedWordInfo,
+        // Thoth: Hinglish mode puts roman-Hindi completions / next words first (on device, nothing logged)
+        val finalList = if (hasAutoCorrection || correctToCapitalizedWord || !helium314.keyboard.hermes.ThothLang.isHinglish()) suggestionsList
+            else helium314.keyboard.hermes.ThothLang.augment(suggestionsList, typedWordString,
+                listOfNotNull(ngramContext.getNthPrevWord(2)?.toString(), ngramContext.getNthPrevWord(1)?.toString()))
+        return SuggestedWords(finalList, suggestionResults.rawSuggestions, typedWordInfo,
             isTypedWordValid, hasAutoCorrection || correctToCapitalizedWord, false, inputStyle, sequenceNumber)
     }
 

@@ -1170,6 +1170,14 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
             sListener.onReleaseKey(popupKeyCode, false);
             return;
         }
+        if (code == Constants.CODE_SPACE && key.getPopupKeys() == null
+                && helium314.keyboard.hermes.ThothLang.INSTANCE.spaceToggleEnabled()) {
+            // Thoth: long-press space = one-tap English <-> Hinglish (emoji key long-press and the nav-bar switcher are untouched)
+            helium314.keyboard.hermes.ThothLang.INSTANCE.toggle();
+            cancelKeyTracking();
+            sListener.onReleaseKey(code, false);
+            return;
+        }
         if (code == KeyCode.LANGUAGE_SWITCH
                 || (code == Constants.CODE_SPACE && key.getPopupKeys() == null && Settings.getValues().mSpaceForLangChange)
         ) {

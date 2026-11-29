@@ -312,6 +312,18 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
         mPopupKeysKeyboardCache.clear();
 
         mSpaceKey = keyboard.getKey(Constants.CODE_SPACE);
+        // Thoth: redraw the space bar label right after the English <-> Hinglish switch (full opacity, then the normal fade)
+        helium314.keyboard.hermes.ThothLang.INSTANCE.setOnModeChanged(() -> {
+            post(() -> {
+                mLanguageOnSpacebarAnimAlpha = Constants.Color.ALPHA_OPAQUE;
+                invalidateKey(mSpaceKey);
+                if (mLanguageOnSpacebarFadeoutAnimator != null) {
+                    if (mLanguageOnSpacebarFadeoutAnimator.isStarted()) mLanguageOnSpacebarFadeoutAnimator.cancel();
+                    mLanguageOnSpacebarFadeoutAnimator.start();
+                }
+            });
+            return kotlin.Unit.INSTANCE;
+        });
         final int keyHeight = keyboard.mMostCommonKeyHeight - keyboard.mVerticalGap;
         mLanguageOnSpacebarTextSize = keyHeight * mLanguageOnSpacebarTextRatio;
 
@@ -711,7 +723,9 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
         final int code = key.getCode();
         if (code == Constants.CODE_SPACE) {
             // If input language are explicitly selected.
-            if (mLanguageOnSpacebarFormatType != LanguageOnSpacebarUtils.FORMAT_TYPE_NONE) {
+            // Thoth: always show English / Hinglish on the space bar when the long-press switch is on
+            if (mLanguageOnSpacebarFormatType != LanguageOnSpacebarUtils.FORMAT_TYPE_NONE
+                    || helium314.keyboard.hermes.ThothLang.INSTANCE.spaceToggleEnabled()) {
                 drawLanguageOnSpacebar(key, canvas, paint);
             }
             // Whether space key needs to show the "..." popup hint for special purposes
@@ -820,6 +834,8 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
             final String l = KeyboardSwitcher.getInstance().getLocaleAndConfidenceInfo();
             spaceText = l != null ? l : layoutLanguageOnSpacebar(paint, keyboard.mId.getSubtype(), width);
         }
+        else if (helium314.keyboard.hermes.ThothLang.INSTANCE.isHinglish())
+            spaceText = helium314.keyboard.hermes.ThothLang.INSTANCE.spaceLabel(""); // "Hinglish"
         else
             spaceText = layoutLanguageOnSpacebar(paint, keyboard.mId.getSubtype(), width);
         paint.setTypeface(KeyboardTypeface.resolve(spaceText, Typeface.DEFAULT));
