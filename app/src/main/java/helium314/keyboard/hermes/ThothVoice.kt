@@ -67,6 +67,19 @@ object ThothVoice {
     private var langLabel = "English"
     private var beepMuted = false
     private var pulse = false
+    /** Thoth E: text typed by the current dictation session (memory only, never logged), handed to the "Clean dictation" option when the mic stops normally. */
+    private val dictated = StringBuilder()
+
+    /** Normal endings only (you tapped stop, silence, 5 min cap): errors, kill switch and cancels never trigger a clean-up. */
+    private fun finishDictation(ime: LatinIME?, normalEnd: Boolean) {
+        val typed = dictated.toString(); dictated.setLength(0)
+        val conn = connRef
+        if (ime == null || conn == null || !normalEnd) return
+        if (!ThothWrite.cleanAfterDictation(true, HermesSettings.dictateClean(ime), typed)) return
+        main.post { HermesController.onDictationFinished(ime, conn, typed) }
+    }
+
+    private fun cleanSuffix(ime: Context) = if (HermesSettings.dictateClean(ime)) " \u00B7 clean-up on" else ""
 
     /** Strip icon listens here to turn red / pulse. Set by [ThothIconStrip]. */
     var stateListener: ((Boolean) -> Unit)? = null
@@ -116,7 +129,8 @@ object ThothVoice {
         voiceCall = pc
         imeRef = ime; connRef = connection
         val hinglish = ThothLang.isHinglish()
-        langLabel = if (hinglish) "Hinglish" else "English"
+        langLabel = (if (hinglish) "Hinglish" else "English") + cleanSuffix(ime)
+        dictated.setLength(0)
         val experimental = ime.prefs().getBoolean(PREF_EXPERIMENTAL_HI, false)
         val lang = ThothVoiceLogic.recognitionLang(hinglish, experimental)
         intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
@@ -156,7 +170,8 @@ object ThothVoice {
         if (endpoint.isBlank() || token.isBlank()) { toast(ime, "Set endpoint + token in the Thoth Keyboard app"); return }
         imeRef = ime; connRef = connection
         macEndpoint = endpoint; macToken = token
-        langLabel = "Hinglish"
+        langLabel = "Hinglish" + cleanSuffix(ime)
+        dictated.setLength(0)
         val m = ThothMacDictation(clock, macRoute, macSink)
         val rec = MicRecorder { block -> main.post { if (mac === m) { if (ThothPrivacy.isOffline()) m.cancel() else m.onAudio(block) } } }
         if (!rec.start()) { toast(ime, "Microphone problem \u2014 try again"); return }
@@ -194,7 +209,7 @@ object ThothVoice {
             if (info == null || ThothVoiceLogic.isPasswordField(info.inputType)) { mac?.cancel(); return }
             val before = ime.currentInputConnection?.getTextBeforeCursor(3, 0) ?: connRef?.getTextBeforeCursor(3, 0)
             val typed = ThothVoiceLogic.compose(before, text)
-            if (typed.isNotEmpty()) ime.onTextInput(typed)
+            if (typed.isNotEmpty()) { ime.onTextInput(typed); dictated.append(typed) }
         }
         override fun onNotice(message: String) { imeRef?.let { toast(it, message) } }
         override fun onStopping() { bar?.dismiss(); bar = null; stateListener?.invoke(false); keyRedraw?.invoke() }
@@ -207,6 +222,7 @@ object ThothVoice {
             bar?.dismiss(); bar = null; partialView = null; titleView = null
             stateListener?.invoke(false); keyRedraw?.invoke()
             if (ime != null && message != null) toast(ime, message)
+            finishDictation(ime, reason == ThothMacDictation.End.USER || reason == ThothMacDictation.End.IDLE_TIMEOUT || reason == ThothMacDictation.End.HARD_CAP)
         }
     }
 
@@ -299,7 +315,7 @@ object ThothVoice {
             // read the text before the cursor straight from the app's connection (the cached copy is stale after our own commits)
             val before = ime.currentInputConnection?.getTextBeforeCursor(3, 0) ?: connRef?.getTextBeforeCursor(3, 0)
             val typed = ThothVoiceLogic.compose(before, text)
-            if (typed.isNotEmpty()) ime.onTextInput(typed)
+            if (typed.isNotEmpty()) { ime.onTextInput(typed); dictated.append(typed) }
         }
         override fun onPartial(text: String?) { partialView?.text = text ?: "" }
         override fun onNotice(message: String) { imeRef?.let { toast(it, message) } }
@@ -320,6 +336,7 @@ object ThothVoice {
                 if (reason == ThothDictation.End.PERMISSION) openPermissionScreen(ime)
                 else if (message != null) toast(ime, message)
             }
+            finishDictation(ime, reason == ThothDictation.End.USER || reason == ThothDictation.End.IDLE_TIMEOUT || reason == ThothDictation.End.HARD_CAP)
         }
     }
 

@@ -57,6 +57,18 @@ object HermesSettings {
         return ThothTranslate.isOn(next, pkg)
     }
 
+    /** Thoth E: show a pinyin line under the Chinese preview (off by default; costs one more call). */
+    fun showPinyin(c: Context) = prefs(c).getBoolean("show_pinyin", false)
+    fun setShowPinyin(c: Context, on: Boolean) = prefs(c).edit { putBoolean("show_pinyin", on) }
+
+    /** Thoth E: clean up dictated text (remove ums, fix punctuation) after the mic stops; the result waits in the preview bar. Off by default. */
+    fun dictateClean(c: Context) = prefs(c).getBoolean("dictate_clean", false)
+    fun setDictateClean(c: Context, on: Boolean) = prefs(c).edit { putBoolean("dictate_clean", on) }
+
+    /** Thoth E: last position of the formal-to-casual slider (0..4). */
+    fun toneStep(c: Context): Int = ThothWrite.Tone.parseStep(prefs(c).getString("tone_step", null))
+    fun setToneStep(c: Context, step: Int) = prefs(c).edit { putString("tone_step", ThothWrite.Tone.clamp(step).toString()) }
+
     fun hasToken(c: Context) = prefs(c).contains(KEY_TOKEN)
 
     fun setToken(c: Context, token: String) {

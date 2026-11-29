@@ -32,7 +32,7 @@ class HermesPinsTest {
         val more = HermesPins.moreModes(main)
         assertTrue(HermesMode.TRANSLATE in more && HermesMode.REPLY in more && HermesMode.TELEGRAM in more)
         assertFalse(HermesMode.FIX in more)
-        assertEquals(HermesMode.entries.size, main.size + more.size)
+        assertEquals(HermesMode.pinnable.size, main.size + more.size)
     }
 
     @Test fun chatAppsKeepReplyLeadChip() {

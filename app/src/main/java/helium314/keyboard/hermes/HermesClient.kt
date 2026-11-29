@@ -6,8 +6,15 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
-/** Modes sent to the Hermes route. [wire] is the server-side mode name. */
-enum class HermesMode(val wire: String, val label: String, val more: Boolean = false) {
+/** Thoth E: the three groups of writing helpers on the AI row's More page (Write / Translate / Explain). */
+enum class ModeGroup(val title: String) { WRITE("Write"), TRANSLATE("Translate"), EXPLAIN("Explain") }
+
+/**
+ * Modes sent to the Hermes route. [wire] is the server-side mode name. [group] = which More-page group a Thoth E helper
+ * lives in (null = the older flat list). [hidden] = never shown or pinned by itself (tone steps, pinyin, dictation clean).
+ */
+enum class HermesMode(val wire: String, val label: String, val more: Boolean = false,
+                      val group: ModeGroup? = null, val hidden: Boolean = false) {
     FIX("fix", "Fix"),
     SHORTER("shorter", "Shorter"),
     HINGLISH("hinglish", "Hinglish"),
@@ -24,6 +31,31 @@ enum class HermesMode(val wire: String, val label: String, val more: Boolean = f
     APOLOGY("apology", "Apologetic", true),
     REPLY("reply", "Reply for me", true),
     TELEGRAM("telegram", "Telegram", true),
+
+    // ---- Thoth E: AI writing helpers (all through /v1/rewrite, results always in the preview bar) ----
+    EMAIL("email", "Email draft", true, ModeGroup.WRITE),
+    CONTINUE("continue", "Continue", true, ModeGroup.WRITE),
+    REPLY_SAME("reply_same", "Reply same language", true, ModeGroup.WRITE),
+    TONE("tone_3", "Tone \u25C2\u25B8", true, ModeGroup.WRITE),                 // opens the formal-to-casual slider (never sent as is)
+    TRANSLATE_ZH("translate_zh", "EN\u2192\u4E2D\u6587", true, ModeGroup.TRANSLATE), // English -> Simplified Chinese (supplier tone)
+    TRANSLATE_ZH_EN("translate_zh_en", "\u4E2D\u6587\u2192EN", true, ModeGroup.TRANSLATE),
+    SUMMARIZE("summarize", "Summarize", true, ModeGroup.EXPLAIN),
+    EXPLAIN("explain", "Explain simply", true, ModeGroup.EXPLAIN),
+    ASK("ask", "Ask AI", true, ModeGroup.EXPLAIN),
+    // hidden helpers: slider steps (1 = very formal ... 5 = very casual), pinyin line, dictation clean-up
+    TONE_1("tone_1", "Very formal", true, null, true),
+    TONE_2("tone_2", "Formal", true, null, true),
+    TONE_3("tone_3", "Neutral", true, null, true),
+    TONE_4("tone_4", "Casual", true, null, true),
+    TONE_5("tone_5", "Very casual", true, null, true),
+    PINYIN("pinyin", "Pinyin", true, null, true),
+    DICTATE_CLEAN("dictate_clean", "Clean dictation", true, null, true),
+    ;
+
+    companion object {
+        /** Everything that can be pinned, listed or chosen in settings (hidden helpers excluded). */
+        val pinnable: List<HermesMode> get() = entries.filter { !it.hidden }
+    }
 }
 
 class HermesException(message: String) : Exception(message)

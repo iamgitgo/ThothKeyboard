@@ -29,7 +29,12 @@ import java.lang.ref.WeakReference
 object HermesController {
     private const val MAX_CHARS = 6000
 
-    private enum class Page { MAIN, MORE, TOOLS, SNIPPETS, BLANKS, SEND, SHORTCUTS, MAC, CLIPS, OVERFLOW }
+    // Thoth E: WRITE / TRANS / EXPLAIN = the grouped writing helpers under More; TONE = the formal-to-casual slider
+    private enum class Page { MAIN, MORE, TOOLS, SNIPPETS, BLANKS, SEND, SHORTCUTS, MAC, CLIPS, OVERFLOW, WRITE, TRANS, EXPLAIN, TONE }
+
+    /** Where the tone slider's Back chip returns to (the main strip when Tone is pinned, else the Write page). */
+    private var toneBack = Page.WRITE
+    private var toneStep = ThothWrite.Tone.DEFAULT
 
     /** v2b: the page the icon strip opened (AI -> MAIN, Tools -> TOOLS, ...). Back on that page closes the row. */
     private var home = Page.MAIN
@@ -50,8 +55,10 @@ object HermesController {
 
     // v2: in-flight request (cancellable), result waiting in the preview bar, preview/undo bar window (memory only, never logged)
     // Thoth S: [back] = English back-translation under a Spanish preview; [copied] = "Translate copied text" (read-only: no Replace)
+    // Thoth E: [apply] = how the first button writes (Replace / Insert at cursor / replace dictated tail); [pinyin] = optional Chinese check line
     private class Pending(val sent: String, val out: String, val wasSelection: Boolean, val fromClipboard: Boolean, val mode: ModeRef,
-                          val back: String? = null, val copied: Boolean = false)
+                          val back: String? = null, val copied: Boolean = false,
+                          val apply: ThothWrite.Apply = ThothWrite.Apply.REPLACE, val pinyin: String? = null)
     private var call: HermesCall? = null
     private var pending: Pending? = null
     private var barPopup: PopupWindow? = null
@@ -136,6 +143,8 @@ object HermesController {
     /** Where a Back chip goes from [p]; null = close the row. */
     private fun backTarget(p: Page): Page? = when (p) {
         Page.MORE -> Page.MAIN
+        Page.WRITE, Page.TRANS, Page.EXPLAIN -> Page.MORE
+        Page.TONE -> toneBack
         Page.SNIPPETS -> if (home == Page.SNIPPETS) null else Page.TOOLS
         Page.SHORTCUTS -> if (home == Page.OVERFLOW) Page.OVERFLOW else Page.SEND
         Page.CLIPS -> Page.OVERFLOW
@@ -250,6 +259,7 @@ object HermesController {
                 add("Ask Isha \u2728", accent = true) { openVoice(view) } // v2c: sparkle name, never confused with the dictation mic
                 add("Translate copied", tool = true) { translateCopied(view, ime, connection) }
                 add(spanishToggleLabel(view, ime), accent = spanishOn(view, ime)) { toggleSpanish(view, ime, connection) }
+                add(cleanToggleLabel(view), accent = HermesSettings.dictateClean(view.context)) { toggleClean(view, ime, connection) }
                 add("Mac clips", tool = true) { fetchMacClips(view, ime, connection) }
                 add("Send to Mac", tool = true) { sendToMac(view, ime, connection) }
                 add("Clipboard", tool = true) { sendCode(ime, KeyCode.CLIPBOARD) }
@@ -262,7 +272,41 @@ object HermesController {
                 add("\u25C2 Back") { go(backTarget(Page.MORE) ?: Page.MAIN) }
                 add("Translate copied", tool = true) { translateCopied(view, ime, connection) }
                 add(spanishToggleLabel(view, ime), accent = spanishOn(view, ime)) { toggleSpanish(view, ime, connection) }
-                modes(HermesPins.moreRefs(HermesPins.mainRefs(HermesSettings.pinnedRefs(view.context), profile), HermesSettings.customModes(view.context)))
+                // Thoth E: the writing helpers live in three groups; the older flat modes follow
+                ModeGroup.entries.forEach { g -> add("${g.title} \u25B8", tool = true) { go(groupPage(g)) } }
+                add(cleanToggleLabel(view), accent = HermesSettings.dictateClean(view.context)) { toggleClean(view, ime, connection) }
+                modes(HermesPins.moreFlatRefs(HermesPins.mainRefs(HermesSettings.pinnedRefs(view.context), profile), HermesSettings.customModes(view.context)))
+                if (undoOriginal != null) add("Undo") { undo(ime, connection) }
+            }
+            Page.WRITE, Page.TRANS, Page.EXPLAIN -> {
+                add("\u25C2 Back") { go(Page.MORE) }
+                modes(HermesPins.groupRefs(pageGroup(page)))
+                if (page == Page.TRANS) add(pinyinToggleLabel(view), accent = HermesSettings.showPinyin(view.context)) { togglePinyin(view, ime, connection) }
+                if (undoOriginal != null) add("Undo") { undo(ime, connection) }
+            }
+            Page.TONE -> {
+                add("\u25C2 Back") { go(toneBack) }
+                val tl = TextView(view.context).apply {
+                    text = ThothWrite.Tone.label(toneStep); setTextColor(Color.WHITE); textSize = 13f; typeface = Typeface.DEFAULT_BOLD
+                    gravity = Gravity.CENTER; minWidth = dp(view, 92); setSingleLine()
+                }
+                val sb = android.widget.SeekBar(view.context).apply {
+                    max = ThothWrite.Tone.STEPS - 1; progress = toneStep
+                    contentDescription = "Tone: formal to casual"
+                    setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                        override fun onProgressChanged(s: android.widget.SeekBar?, p: Int, fromUser: Boolean) {
+                            toneStep = ThothWrite.Tone.stepFromProgress(p); tl.text = ThothWrite.Tone.label(toneStep)
+                        }
+                        override fun onStartTrackingTouch(s: android.widget.SeekBar?) {}
+                        override fun onStopTrackingTouch(s: android.widget.SeekBar?) { HermesSettings.setToneStep(view.context, toneStep) }
+                    })
+                    layoutParams = LinearLayout.LayoutParams(dp(view, 170), ViewGroup.LayoutParams.WRAP_CONTENT)
+                }
+                r.addView(TextView(view.context).apply { text = "Formal"; setTextColor(0xFFB0BEC5.toInt()); textSize = 12f })
+                r.addView(sb)
+                r.addView(TextView(view.context).apply { text = "Casual"; setTextColor(0xFFB0BEC5.toInt()); textSize = 12f })
+                r.addView(tl)
+                add("Apply", accent = true) { HermesSettings.setToneStep(view.context, toneStep); run(view, ime, connection, ModeRef.Builtin(ThothWrite.Tone.modeFor(toneStep)), fromSlider = true) }
                 if (undoOriginal != null) add("Undo") { undo(ime, connection) }
             }
             Page.TOOLS -> {
@@ -345,6 +389,29 @@ object HermesController {
         (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)?.primaryClip
             ?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(ctx)?.toString()?.takeIf { it.isNotBlank() }
 
+    // ---------------- Thoth E: writing-helper pages and mic option ----------------
+
+    private fun groupPage(g: ModeGroup) = when (g) { ModeGroup.WRITE -> Page.WRITE; ModeGroup.TRANSLATE -> Page.TRANS; ModeGroup.EXPLAIN -> Page.EXPLAIN }
+    private fun pageGroup(p: Page) = when (p) { Page.TRANS -> ModeGroup.TRANSLATE; Page.EXPLAIN -> ModeGroup.EXPLAIN; else -> ModeGroup.WRITE }
+
+    private fun cleanToggleLabel(view: View) = if (HermesSettings.dictateClean(view.context)) "Clean dictation: ON" else "Clean dictation: OFF"
+    private fun pinyinToggleLabel(view: View) = if (HermesSettings.showPinyin(view.context)) "Pinyin: ON" else "Pinyin: OFF"
+
+    /** Mic option: after the mic stops, the dictated text is offered cleaned in the preview bar. Changes a setting only; sends nothing. */
+    private fun toggleClean(view: View, ime: LatinIME, connection: RichInputConnection) {
+        val on = !HermesSettings.dictateClean(view.context)
+        HermesSettings.setDictateClean(view.context, on)
+        redraw?.invoke() ?: render(view, ime, connection, true)
+        setBusy(false, if (on) "Clean dictation ON \u2014 after the mic stops, a cleaned version waits in the preview bar" else "Clean dictation OFF")
+    }
+
+    private fun togglePinyin(view: View, ime: LatinIME, connection: RichInputConnection) {
+        val on = !HermesSettings.showPinyin(view.context)
+        HermesSettings.setShowPinyin(view.context, on)
+        redraw?.invoke() ?: render(view, ime, connection, true)
+        setBusy(false, if (on) "Pinyin line ON for Chinese previews" else "Pinyin line OFF")
+    }
+
     // ---------------- Thoth S: Spanish helpers ----------------
 
     private fun pkgOf(ime: LatinIME) = ime.currentInputEditorInfo?.packageName
@@ -396,13 +463,48 @@ object HermesController {
         }.start()
     }
 
-    private fun run(view: View, ime: LatinIME, connection: RichInputConnection, mode: ModeRef, copiedOnly: Boolean = false) {
+    /** Thoth E: text + how to apply the result for a writing helper (selection / clipboard / field rules in [ThothWrite.pickSource]). */
+    private class HelperRead(val text: String, val wasSelection: Boolean, val fromClipboard: Boolean, val apply: ThothWrite.Apply)
+
+    private fun readHelper(view: View, ime: LatinIME, connection: RichInputConnection, b: HermesMode): HelperRead? {
+        connection.finishComposingText()
+        if (b == HermesMode.CONTINUE) { // the words before the cursor; the continuation is inserted at the cursor
+            val before = connection.getTextBeforeCursor(MAX_CHARS, 0)?.toString().orEmpty()
+            val ctx = ThothWrite.cutContext(before) ?: return null
+            return HelperRead(ctx, false, false, ThothWrite.Apply.INSERT)
+        }
+        val sel = connection.getSelectedText(0)?.toString()
+        val fieldText = if (sel.isNullOrEmpty()) {
+            (connection.getTextBeforeCursor(MAX_CHARS, 0)?.toString() ?: "") + (connection.getTextAfterCursor(MAX_CHARS, 0)?.toString() ?: "")
+        } else null
+        // the clipboard is read only for the message-reading helpers and only because the user tapped one of them
+        val clip = if (sel.isNullOrEmpty() && ThothWrite.clipboardFirst(b)) clipboardText(view.context) else null
+        val src = ThothWrite.pickSource(b, sel, clip, fieldText) ?: return null
+        return HelperRead(src.text, src.kind == ThothWrite.SourceKind.SELECTION, src.kind == ThothWrite.SourceKind.CLIPBOARD, ThothWrite.applyFor(b, src.kind))
+    }
+
+    private fun run(view: View, ime: LatinIME, connection: RichInputConnection, mode: ModeRef, copiedOnly: Boolean = false, fromSlider: Boolean = false) {
         if (busy) return
+        if (mode.builtin == HermesMode.TONE && !fromSlider) { // the Tone chip opens the slider; nothing is sent until Apply
+            toneBack = if (page == Page.MAIN) Page.MAIN else Page.WRITE
+            toneStep = HermesSettings.toneStep(view.context)
+            page = Page.TONE; armed = null
+            render(view, ime, connection, true); scrollRef?.scrollTo(0, 0)
+            return
+        }
         if (offlineBlock()) return
         if (isBlocked(ime)) { setBusy(false, HermesErrors.BLOCKED); return }
-        var read = if (copiedOnly) null else readText(ime, connection)
+        val helper = mode.builtin?.takeIf { ThothWrite.isHelper(it) }
+        var apply = ThothWrite.Apply.REPLACE
+        var read = if (copiedOnly || helper != null) null else readText(ime, connection)
         var fromClipboard = false
-        if (copiedOnly) {
+        if (helper != null) {
+            val h = readHelper(view, ime, connection, helper)
+            if (h == null) { setBusy(false, ThothWrite.emptyMessage(helper)); return }
+            if (h.text.length > ThothWrite.maxInput(helper)) { setBusy(false, ThothWrite.tooLongMessage(helper)); return }
+            read = Triple(h.text, h.wasSelection, 0 to 0); apply = h.apply
+            // INSERT (clipboard / Continue) never deletes anything, so it is not the old "empty field" clipboard path
+        } else if (copiedOnly) {
             clipboardText(view.context)?.take(MAX_CHARS)?.let { read = Triple(it, false, 0 to 0); fromClipboard = true }
             if (read == null) { setBusy(false, "Copy the message first, then tap Translate copied"); return }
         } else if (read == null && mode.builtin == HermesMode.REPLY) {
@@ -424,15 +526,19 @@ object HermesController {
         val c = HermesCall(); call = c
         setBusy(true, "Asking Hermes\u2026")
         render(view, ime, connection, true) // spinner + Cancel
+        val showPinyin = HermesSettings.showPinyin(ctx)
         Thread {
             var back: String? = null
+            var pinyin: String? = null
             val result = try {
                 val b = mode.builtin
                 if (b == HermesMode.TRANSLATE_ES) { // ES: Spanish + an English back-translation line so Amit can check the meaning
                     val t = ThothTranslate.translate(endpoint, token, text, b, c); back = t.back; Result.success(t.text)
+                } else if (b == HermesMode.TRANSLATE_ZH) { // Chinese: + English check line, + pinyin only if the setting is on
+                    val z = ThothWrite.translateZh(endpoint, token, text, c, showPinyin); back = z.back; pinyin = z.pinyin; Result.success(z.text)
                 } else Result.success(HermesClient.rewrite(endpoint, token, text, mode, c))
             } catch (e: HermesException) { Result.failure(e) }
-            main.post { if (c === call && !c.cancelled) onResult(view, ime, connection, text, wasSelection, fromClipboard, mode, result, back, copiedOnly) }
+            main.post { if (c === call && !c.cancelled) onResult(view, ime, connection, text, wasSelection, fromClipboard, mode, result, back, copiedOnly, apply, pinyin) }
         }.start()
     }
 
@@ -443,7 +549,8 @@ object HermesController {
     }
 
     private fun onResult(view: View, ime: LatinIME, connection: RichInputConnection, sent: String, wasSelection: Boolean,
-                         fromClipboard: Boolean, mode: ModeRef, result: Result<String>, back: String? = null, copiedOnly: Boolean = false) {
+                         fromClipboard: Boolean, mode: ModeRef, result: Result<String>, back: String? = null, copiedOnly: Boolean = false,
+                         apply: ThothWrite.Apply = ThothWrite.Apply.REPLACE, pinyin: String? = null) {
         if (popup == null) { busy = false; return } // user closed it / switched field: drop silently
         var out = result.getOrNull()
         if (out == null) { setBusy(false, result.exceptionOrNull()?.message ?: "Failed"); return }
@@ -453,9 +560,9 @@ object HermesController {
             if (out == null) { setBusy(false, "The AI answered in Devanagari \u2014 not inserted. Try again."); return }
         }
         // Thoth S: translations ALWAYS go through the preview (never replaced without it), whatever the preview setting says
-        if (copiedOnly || ThothTranslate.alwaysPreview(mode.builtin) || HermesSettings.previewBeforeReplace(view.context)) {
+        if (copiedOnly || ThothWrite.alwaysPreview(mode.builtin) || HermesSettings.previewBeforeReplace(view.context)) {
             // v2: hold the result in memory and show it above the keys; the field is untouched until Replace
-            pending = Pending(sent, out, wasSelection, fromClipboard, mode, back, copiedOnly)
+            pending = Pending(sent, out, wasSelection, fromClipboard, mode, back, copiedOnly, apply, pinyin)
             setBusy(false, "Result ready \u2014 see the bar above")
             showPreview(view, ime, connection)
             return
@@ -487,6 +594,74 @@ object HermesController {
             undoOriginal = sent; undoResult = out
         }
         return true
+    }
+
+    /**
+     * Thoth E INSERT: adds [out] at the cursor and deletes nothing. Continue ([checkTail]) first confirms the cursor still sits
+     * right after the text it was written from; the helpers that read the clipboard insert wherever the cursor is now.
+     */
+    private fun insertResult(ime: LatinIME, checkTail: Boolean, sent: String, out: String): Boolean {
+        val ic = ime.currentInputConnection ?: run { setBusy(false, "No input connection"); return false }
+        if (checkTail && ic.getTextBeforeCursor(sent.length, 0)?.toString() != sent) { setBusy(false, "Text changed meanwhile \u2014 nothing inserted"); return false }
+        val before = ic.getTextBeforeCursor(1, 0)?.toString().orEmpty()
+        val typed = if (checkTail) ThothWrite.joinContinuation(before, out) else out
+        if (typed.isEmpty()) { setBusy(false, "Nothing to insert"); return false }
+        ic.commitText(typed, 1)
+        undoOriginal = ""; undoResult = typed
+        return true
+    }
+
+    /** Thoth E TAIL: replaces the dictated text that still sits right before the cursor with its cleaned version. */
+    private fun replaceDictated(ime: LatinIME, dictated: String, out: String): Boolean {
+        val ic = ime.currentInputConnection ?: run { setBusy(false, "No input connection"); return false }
+        if (ic.getTextBeforeCursor(dictated.length, 0)?.toString() != dictated) { setBusy(false, "Text changed meanwhile \u2014 nothing replaced"); return false }
+        ic.beginBatchEdit()
+        ic.deleteSurroundingText(dictated.length, 0)
+        ic.commitText(out, 1)
+        ic.endBatchEdit()
+        undoOriginal = dictated; undoResult = out
+        return true
+    }
+
+    // ---------------- Thoth E: dictate, then auto-clean (option on the mic) ----------------
+
+    /**
+     * Called by [ThothVoice] when a dictation session ended normally. Only if the "Clean dictation" option is on: the typed text is sent
+     * (one /v1/rewrite call, same gates as every AI call) and the cleaned version waits in the preview bar. The field is untouched until Replace.
+     */
+    fun onDictationFinished(ime: LatinIME, connection: RichInputConnection, typed: String) {
+        val view = anchor?.get() ?: return
+        if (!ThothWrite.cleanAfterDictation(true, HermesSettings.dictateClean(view.context), typed)) return
+        val text = ThothWrite.cleanTarget(typed) ?: return
+        if (isBlocked(ime) || busy) return
+        if (ThothPrivacy.isOffline()) { android.widget.Toast.makeText(view.context, ThothPrivacy.OFFLINE_MESSAGE, android.widget.Toast.LENGTH_SHORT).show(); return }
+        startClean(view, ime, connection, text)
+    }
+
+    private fun startClean(view: View, ime: LatinIME, connection: RichInputConnection, text: String) {
+        if (busy) return
+        if (offlineBlock()) return
+        val ctx = view.context.applicationContext
+        val endpoint = HermesSettings.endpoint(ctx); val token = HermesSettings.token(ctx)
+        if (endpoint.isBlank() || token.isNullOrBlank()) { setBusy(false, "Set endpoint + token in the Thoth Keyboard app"); return }
+        dismissBar(); pending = null
+        val c = HermesCall(); call = c; busy = true
+        android.widget.Toast.makeText(view.context, "Cleaning dictation\u2026", android.widget.Toast.LENGTH_SHORT).show()
+        Thread {
+            val res = try { Result.success(HermesClient.rewrite(endpoint, token, text, ModeRef.Builtin(HermesMode.DICTATE_CLEAN), c)) } catch (e: HermesException) { Result.failure(e) }
+            main.post {
+                if (c !== call || c.cancelled) return@post
+                busy = false; call = null
+                var out = res.getOrNull()
+                if (out == null) { setBusy(false, res.exceptionOrNull()?.message ?: "Failed"); return@post }
+                if (ThothRoman.containsDevanagari(out) && !ThothRoman.containsDevanagari(text)) { // never Devanagari
+                    out = ThothRoman.toRoman(out).text
+                    if (out == null) { setBusy(false, "The AI answered in Devanagari \u2014 not shown. Try again."); return@post }
+                }
+                pending = Pending(text, out, false, false, ModeRef.Builtin(HermesMode.DICTATE_CLEAN), apply = ThothWrite.Apply.TAIL)
+                showPreview(view, ime, connection)
+            }
+        }.start()
     }
 
     // ---------------- v2: preview bar (Replace / Copy / Try again / Dismiss) and the Undo bar after Replace ----------------
@@ -524,13 +699,20 @@ object HermesController {
         val col = LinearLayout(view.context).apply { orientation = LinearLayout.VERTICAL }
         col.addView(TextView(view.context).apply {
             text = p.out; setTextColor(Color.WHITE); textSize = 15f
-            maxLines = 5; ellipsize = android.text.TextUtils.TruncateAt.END
+            maxLines = if (ThothWrite.isHelper(p.mode.builtin)) 6 else 5; ellipsize = android.text.TextUtils.TruncateAt.END
         })
-        ThothTranslate.backLine(p.back)?.let { line -> // small English check line under the Spanish text
+        ThothTranslate.backLine(p.back)?.let { line -> // small English check line under the Spanish / Chinese text
             col.addView(TextView(view.context).apply {
                 text = line; setTextColor(0xFFB0BEC5.toInt()); textSize = 12f
                 maxLines = 3; ellipsize = android.text.TextUtils.TruncateAt.END
                 setPadding(0, dp(view, 4), 0, 0)
+            })
+        }
+        ThothWrite.pinyinLine(p.pinyin)?.let { line -> // Chinese only, and only when the Pinyin setting is on
+            col.addView(TextView(view.context).apply {
+                text = line; setTextColor(0xFF90A4AE.toInt()); textSize = 12f
+                maxLines = 3; ellipsize = android.text.TextUtils.TruncateAt.END
+                setPadding(0, dp(view, 2), 0, 0)
             })
         }
         if (p.copied) { // Translate copied text: read-only, never touches the field; Reply draft only because Amit taps it
@@ -541,9 +723,14 @@ object HermesController {
                 "Dismiss" to { dismissBar(); pending = null; setBusy(false, "Dismissed") }
             ))
         } else col.addView(barButtons(view,
-            "Replace" to { replacePending(view, ime, connection) },
+            ThothWrite.applyLabel(p.apply) to { replacePending(view, ime, connection) },
             "Copy" to { copyPending(view) },
-            "Try again" to { val m = p.mode; dismissBar(); pending = null; run(view, ime, connection, m) },
+            "Try again" to {
+                val m = p.mode; dismissBar(); pending = null
+                // dictation clean-up retries on the same dictated text, not on whatever the field holds now
+                if (p.apply == ThothWrite.Apply.TAIL) startClean(view, ime, connection, p.sent)
+                else run(view, ime, connection, m, fromSlider = m.builtin == HermesMode.TONE)
+            },
             "Dismiss" to { dismissBar(); pending = null; setBusy(false, "Dismissed \u2014 text untouched") }
         ))
         showBar(view, col)
@@ -559,7 +746,12 @@ object HermesController {
     private fun replacePending(view: View, ime: LatinIME, connection: RichInputConnection) {
         val p = pending ?: return
         dismissBar()
-        if (!applyResult(ime, connection, p.sent, p.wasSelection, p.fromClipboard, p.out)) { pending = null; return }
+        val ok = when (p.apply) {
+            ThothWrite.Apply.REPLACE -> applyResult(ime, connection, p.sent, p.wasSelection, p.fromClipboard, p.out)
+            ThothWrite.Apply.INSERT -> insertResult(ime, p.mode.builtin == HermesMode.CONTINUE, p.sent, p.out)
+            ThothWrite.Apply.TAIL -> replaceDictated(ime, p.sent, p.out)
+        }
+        if (!ok) { pending = null; return }
         pending = null
         render(view, ime, connection, true) // Undo chip on the strip as well
         setBusy(false, "Replaced \u2014 Undo available")

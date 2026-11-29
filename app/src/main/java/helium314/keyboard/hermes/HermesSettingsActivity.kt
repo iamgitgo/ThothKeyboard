@@ -92,7 +92,7 @@ class HermesSettingsActivity : Activity() {
         col.addView(token)
 
         col.addView(label("Default mode (highlighted in the strip)"))
-        val modes = HermesMode.entries
+        val modes = HermesMode.pinnable
         val spinner = Spinner(this).apply {
             adapter = ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item, modes.map { it.label })
             setSelection(modes.indexOf(HermesSettings.defaultMode(context)))
@@ -180,6 +180,17 @@ class HermesSettingsActivity : Activity() {
             isChecked = HermesSettings.previewBeforeReplace(context)
         }
         col.addView(preview)
+        // Thoth E: writing helpers (More > Write / Translate / Explain; any of them can be pinned in the list above)
+        val pinyin = android.widget.CheckBox(this).apply {
+            text = "Show pinyin under Chinese translations (extra call; pinyin can contain mistakes)"
+            isChecked = HermesSettings.showPinyin(context)
+        }
+        col.addView(pinyin)
+        val clean = android.widget.CheckBox(this).apply {
+            text = "Mic: clean up dictated text after I stop (removes ums, fixes punctuation; result waits in the preview bar)"
+            isChecked = HermesSettings.dictateClean(context)
+        }
+        col.addView(clean)
 
         col.addView(label("Snippets \u2014 one per line: name | text. Blanks: {name} (tap Next blank on the keyboard)"))
         val snippets = EditText(this).apply {
@@ -208,6 +219,8 @@ class HermesSettingsActivity : Activity() {
             HermesSettings.setDefaultMode(this, modes[spinner.selectedItemPosition])
             HermesSnippets.save(this, snippets.text.toString())
             HermesSettings.setPreviewBeforeReplace(this, preview.isChecked)
+            HermesSettings.setShowPinyin(this, pinyin.isChecked)
+            HermesSettings.setDictateClean(this, clean.isChecked)
             syncCustoms()
             HermesSettings.setCustomModes(this, customs)
             HermesSettings.setPinnedRefs(this, HermesPins.parseRefs(pickedKeys().joinToString(","), customs))

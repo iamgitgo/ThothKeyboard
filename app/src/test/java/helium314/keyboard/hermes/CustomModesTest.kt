@@ -80,7 +80,7 @@ class CustomModesTest {
         val customs = CustomModes.SEEDS
         val main = HermesPins.mainRefs(HermesPins.parseRefs("FIX,c:seed-mon,SHORTER", customs), AppProfile.DEFAULT)
         val more = HermesPins.moreRefs(main, customs)
-        assertEquals(HermesMode.entries.size + customs.size, main.size + more.size)
+        assertEquals(HermesMode.pinnable.size + customs.size, main.size + more.size)
         assertTrue(more.any { it.key == "c:seed-supplier" })
         assertFalse(more.any { it.key == "c:seed-mon" })
         assertEquals(HermesMode.REPLY, HermesPins.mainRefs(HermesPins.parseRefs(null, customs), AppProfile.WHATSAPP).first().builtin)
