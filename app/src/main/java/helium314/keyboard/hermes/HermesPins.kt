@@ -9,7 +9,21 @@ import java.net.UnknownHostException
 /** Pure logic (no Android classes) so it is unit-testable: which 3 modes sit on the main strip. */
 object HermesPins {
     const val COUNT = 3
-    val DEFAULT = listOf(HermesMode.FIX, HermesMode.HINGLISH, HermesMode.SHORTER)
+    // Amit 11-29: English to Chinese (for suppliers) is pinned by default. Shorter, the least-used default, moved to More (the strip
+    // already holds 5 chips: 3 pins + ES + More, so a 4th pin would scroll).
+    val DEFAULT = listOf(HermesMode.FIX, HermesMode.HINGLISH, HermesMode.TRANSLATE_ZH)
+
+    /**
+     * One-time pin migration for installs that stored their pins: keeps every choice, only swaps the old default Shorter for
+     * English to Chinese (same slot). Returns the new stored value, or null = leave as is (nothing stored, already pinned, or
+     * the user's own pins do not contain Shorter, so there is no default to replace).
+     */
+    fun migrateZh(raw: String?): String? {
+        if (raw.isNullOrBlank()) return null
+        val toks = raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        if (HermesMode.TRANSLATE_ZH.name in toks || HermesMode.SHORTER.name !in toks) return null
+        return toks.joinToString(",") { if (it == HermesMode.SHORTER.name) HermesMode.TRANSLATE_ZH.name else it }
+    }
 
     /** Stored form: comma separated enum names. Bad / duplicate / missing entries fall back to the defaults. */
     fun parse(raw: String?): List<HermesMode> {

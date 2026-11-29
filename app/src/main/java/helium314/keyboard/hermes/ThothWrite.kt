@@ -61,6 +61,7 @@ object ThothWrite {
         REPLACE,  // replaces the selection / the whole field text
         INSERT,   // adds at the cursor (Continue; text that came from the clipboard); never deletes
         TAIL,     // replaces the last dictated text before the cursor (dictation clean-up)
+        AFTER,    // Ask AI: the typed question stays, the answer goes on a new line after it (Undo removes it)
     }
 
     /** Summarize / Explain / Reply same language / Chinese->English work on a message: selected text, else clipboard, else the field. */
@@ -80,12 +81,16 @@ object ThothWrite {
 
     fun applyFor(mode: HermesMode, kind: SourceKind): Apply = when {
         mode == HermesMode.CONTINUE -> Apply.INSERT
+        mode == HermesMode.ASK -> Apply.AFTER // Amit 11-29: never swap the question for the answer
         kind == SourceKind.CLIPBOARD -> Apply.INSERT // never overwrite the field with something about copied text
         else -> Apply.REPLACE
     }
 
     /** Label of the preview's first button. */
-    fun applyLabel(apply: Apply) = if (apply == Apply.REPLACE || apply == Apply.TAIL) "Replace" else "Insert"
+    fun applyLabel(apply: Apply) = when (apply) { Apply.REPLACE, Apply.TAIL -> "Replace"; Apply.AFTER -> "Insert below"; Apply.INSERT -> "Insert" }
+
+    /** The text added for [Apply.AFTER]: a new line, then the answer. */
+    fun afterText(answer: String): String = "\n" + answer.trim()
 
     fun emptyMessage(mode: HermesMode): String = when (mode) {
         HermesMode.SUMMARIZE, HermesMode.EXPLAIN -> "Select or copy some text first"

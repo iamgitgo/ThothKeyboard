@@ -72,7 +72,7 @@ class CustomModesTest {
         val after = HermesPins.parseRefs(raw, CustomModes.delete(customs, "seed-mon"))
         assertEquals(3, after.size); assertFalse(after.any { it.key == "c:seed-mon" })
         // old stored value (built-in names only) still works
-        assertEquals(HermesPins.DEFAULT.map { it.name }, HermesPins.parseRefs("FIX,HINGLISH,SHORTER", customs).map { it.key })
+        assertEquals(listOf("FIX", "HINGLISH", "SHORTER"), HermesPins.parseRefs("FIX,HINGLISH,SHORTER", customs).map { it.key }) // stored picks are kept by the parser; the one-time migration swaps Shorter
         assertEquals(HermesPins.DEFAULT.map { it.name }, HermesPins.parseRefs(null, customs).map { it.key })
     }
 

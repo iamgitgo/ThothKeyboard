@@ -30,7 +30,16 @@ object HermesController {
     private const val MAX_CHARS = 6000
 
     // Thoth E: WRITE / TRANS / EXPLAIN = the grouped writing helpers under More; TONE = the formal-to-casual slider
-    private enum class Page { MAIN, MORE, TOOLS, SNIPPETS, BLANKS, SEND, SHORTCUTS, MAC, CLIPS, OVERFLOW, WRITE, TRANS, EXPLAIN, TONE }
+    // Thoth F: VAULT = Hermes + Obsidian page (Capture, Remind, Project note, Find note, Dates, Photo to text, Voice note)
+    private enum class Page { MAIN, MORE, TOOLS, SNIPPETS, BLANKS, SEND, SHORTCUTS, MAC, CLIPS, OVERFLOW, WRITE, TRANS, EXPLAIN, TONE, VAULT, CAPTURE, PROJECTS, DATES, VNOTE }
+
+    // Thoth F state (memory only, never logged, never saved)
+    private val capTags = LinkedHashSet<String>()
+    private var projectList: List<ThothVault.Project> = emptyList()
+    private var datesBack = Page.VAULT
+    private var lastIme: WeakReference<LatinIME>? = null
+    private var lastConn: WeakReference<RichInputConnection>? = null
+    private var scanAutoShown = false
 
     /** Where the tone slider's Back chip returns to (the main strip when Tone is pinned, else the Write page). */
     private var toneBack = Page.WRITE
@@ -86,9 +95,12 @@ object HermesController {
     /** called when the user switches to another text field / the keyboard is hidden */
     fun onFieldChanged() {
         ThothVoice.cancel() // v2c: dictation never carries over to another field
+        ThothVoiceNote.cancel() // Thoth F: a voice note never carries over to another field either
         dismiss()
         undoOriginal = null; undoResult = null
         macClips = emptyList(); armed = null
+        // Thoth F: a finished "Photo to text" waits for the keyboard; show it once when the keyboard is back (after dismiss, which clears timers)
+        if (ThothOcr.peek() != null && !scanAutoShown) main.postDelayed({ if (showPendingScan()) scanAutoShown = true }, 700)
     }
 
     fun isBlocked(ime: LatinIME): Boolean =
@@ -96,6 +108,7 @@ object HermesController {
 
     fun dismiss() {
         main.removeCallbacksAndMessages(null)
+        if (ThothVoiceNote.isActive) ThothVoiceNote.cancel() // closing the row ends a voice note: nothing records unseen
         call?.cancel(); call = null; busy = false; busyShown = false; redraw = null
         dismissBar(); pending = null
         popup?.dismiss(); popup = null; row = null
@@ -121,6 +134,7 @@ object HermesController {
     private fun open(ime: LatinIME, connection: RichInputConnection, start: Page) {
         if (popup != null) { val same = home == start; dismiss(); if (same) return }
         val view = anchor?.get() ?: return
+        lastIme = WeakReference(ime); lastConn = WeakReference(connection)
         page = start; home = start
         armed = null
         profile = AppProfile.forPackage(ime.currentInputEditorInfo?.packageName)
@@ -148,6 +162,9 @@ object HermesController {
         Page.SNIPPETS -> if (home == Page.SNIPPETS) null else Page.TOOLS
         Page.SHORTCUTS -> if (home == Page.OVERFLOW) Page.OVERFLOW else Page.SEND
         Page.CLIPS -> Page.OVERFLOW
+        Page.VAULT -> if (home == Page.OVERFLOW) Page.OVERFLOW else Page.SEND
+        Page.CAPTURE, Page.PROJECTS -> Page.VAULT
+        Page.DATES -> datesBack
         else -> null
     }
 
@@ -256,6 +273,7 @@ object HermesController {
                 if (undoOriginal != null) add("Undo") { undo(ime, connection) }
             }
             Page.OVERFLOW -> {
+                add("Vault \u25B8", tool = true) { statusText = ""; go(Page.VAULT) } // Thoth F: capture, remind, project note, find note, dates, photo to text, voice note
                 add("Ask Isha \u2728", accent = true) { openVoice(view) } // v2c: sparkle name, never confused with the dictation mic
                 add("Translate copied", tool = true) { translateCopied(view, ime, connection) }
                 add(spanishToggleLabel(view, ime), accent = spanishOn(view, ime)) { toggleSpanish(view, ime, connection) }
@@ -270,10 +288,11 @@ object HermesController {
             }
             Page.MORE -> {
                 add("\u25C2 Back") { go(backTarget(Page.MORE) ?: Page.MAIN) }
+                // Amit 11-29: the Spanish toggle does not fit on the main row (5 chips already fill it), so it is the first item here
+                add(spanishToggleLabel(view, ime), accent = spanishOn(view, ime)) { toggleSpanish(view, ime, connection) }
                 // Thoth E: the writing helpers live in three groups, right after Back so they are seen first; the older flat modes follow
                 ModeGroup.entries.forEach { g -> add("${g.title} \u25B8", tool = true) { go(groupPage(g)) } }
                 add("Translate copied", tool = true) { translateCopied(view, ime, connection) }
-                add(spanishToggleLabel(view, ime), accent = spanishOn(view, ime)) { toggleSpanish(view, ime, connection) }
                 add(cleanToggleLabel(view), accent = HermesSettings.dictateClean(view.context)) { toggleClean(view, ime, connection) }
                 modes(HermesPins.moreFlatRefs(HermesPins.mainRefs(HermesSettings.pinnedRefs(view.context), profile), HermesSettings.customModes(view.context)))
                 if (undoOriginal != null) add("Undo") { undo(ime, connection) }
@@ -316,6 +335,7 @@ object HermesController {
                 add("Date", tool = true) { insertPlain(ime, connection, HermesTools.dateStamp()) }
                 add("Time", tool = true) { insertPlain(ime, connection, HermesTools.timeStamp()) }
                 add("Date+time", tool = true) { insertPlain(ime, connection, HermesTools.dateTimeStamp()) }
+                add("Dates \u25B8", tool = true) { datesBack = Page.TOOLS; statusText = ""; go(Page.DATES) } // Thoth F: daily-note links + more formats
                 add("= Calc", tool = true) { calcOrConvert(view, ime, connection) }
                 if (undoOriginal != null) add("Undo") { undo(ime, connection) }
             }
@@ -327,6 +347,7 @@ object HermesController {
             }
             Page.SEND -> {
                 add("\u2715 Close") { dismiss() }
+                add("Vault \u25B8", accent = true) { statusText = ""; go(Page.VAULT) } // Thoth F
                 HermesMac.Target.entries.forEach { t -> add(t.label, tool = true) { sendTo(view, ime, connection, t) } }
                 add("Ask Isha \u2728", tool = true) { openVoice(view) } // opens the Isha assistant app; NOT dictation (that is the mic icon)
                 add("Shortcuts \u25B8", tool = true) { go(Page.SHORTCUTS) }
@@ -354,6 +375,59 @@ object HermesController {
             Page.BLANKS -> {
                 add("Next blank \u25B8", accent = true) { nextBlank(view, ime, connection, enabled) }
                 add("Done") { go(home) }
+            }
+            // ---------------- Thoth F: Hermes + Obsidian ----------------
+            Page.VAULT -> {
+                add("\u25C2 Back") { statusText = ""; go(backTarget(Page.VAULT) ?: Page.SEND) }
+                add("Capture \u25B8", tool = true) { statusText = captureHint(); go(Page.CAPTURE) }
+                add("Remind me", tool = true) { remindParse(view, ime, connection) }
+                add("Project note \u25B8", tool = true) { fetchProjects(view, ime, connection) }
+                add("Find [[note]]", tool = true) { findNote(view, ime, connection) }
+                add("Dates \u25B8", tool = true) { datesBack = Page.VAULT; statusText = ""; go(Page.DATES) }
+                add("Photo to text", tool = true) { startScan(view, ime) }
+                add(if (ThothVoiceNote.isActive) "Voice note \u25CF" else "Voice note", tool = true) { voiceNote(view, ime, connection) }
+                if (ThothOcr.peek() != null) add("Last scan", tool = true) { showPendingScan(true) }
+                if (undoOriginal != null) add("Undo") { undo(ime, connection) }
+            }
+            Page.CAPTURE -> {
+                add("\u25C2 Back") { statusText = ""; go(Page.VAULT) }
+                ThothVault.TAG_CHIPS.forEach { t ->
+                    add("#$t", accent = t in capTags) {
+                        if (!capTags.add(t)) capTags.remove(t)
+                        statusText = captureHint(); render(view, ime, connection, enabled)
+                    }
+                }
+                add("Save to inbox", accent = true) { captureSave(view, ime, connection) }
+            }
+            Page.PROJECTS -> {
+                add("\u25C2 Back") { statusText = ""; go(Page.VAULT) }
+                if (projectList.isEmpty()) statusText = "No projects found in Projects/_Projects.md"
+                projectList.forEach { p ->
+                    val isArmed = armed == "proj:" + p.id
+                    add(if (isArmed) "Tap again: ${p.name}" else p.name, accent = isArmed, tool = !isArmed) { projectNote(view, ime, connection, p) }
+                }
+            }
+            Page.DATES -> {
+                add("\u25C2 Back") { statusText = ""; go(datesBack) }
+                ThothVault.dateChips(java.util.Calendar.getInstance()).forEach { c ->
+                    add(c.label, tool = c.text.startsWith("[[")) { insertPlain(ime, connection, c.text) }
+                }
+                if (undoOriginal != null) add("Undo") { undo(ime, connection) }
+            }
+            Page.VNOTE -> {
+                if (ThothVoiceNote.isRecording) {
+                    val stop = chip(view, "\u25A0 Stop  ${ThothNoteSession.clock(ThothVoiceNote.seconds)}").apply {
+                        (background as GradientDrawable).setColor(0xFFC62828.toInt())
+                        setOnClickListener { ThothVoiceNote.stop() }
+                    }
+                    r.addView(stop); buttons += stop
+                } else {
+                    r.addView(android.widget.ProgressBar(view.context).apply {
+                        isIndeterminate = true
+                        layoutParams = LinearLayout.LayoutParams(dp(view, 26), dp(view, 26)).apply { setMargins(dp(view, 8), 0, dp(view, 8), 0) }
+                    })
+                }
+                add("Cancel") { ThothVoiceNote.cancel(); statusText = "Voice note cancelled \u2014 nothing kept"; go(Page.VAULT) }
             }
         }
         modeButtons = buttons
@@ -612,6 +686,25 @@ object HermesController {
         return true
     }
 
+    /**
+     * Ask AI (Amit 11-29): the question stays; the answer is added on a new line AFTER it (after the selection, or after the whole
+     * field text). Nothing is deleted, so Undo (which removes exactly what was added) always restores the original.
+     */
+    private fun insertAfter(ime: LatinIME, connection: RichInputConnection, sent: String, wasSelection: Boolean, out: String): Boolean {
+        val ic = ime.currentInputConnection ?: run { setBusy(false, "No input connection"); return false }
+        val now = readText(ime, connection)
+        if (now == null || now.first != sent) { setBusy(false, "Text changed meanwhile \u2014 nothing inserted"); return false }
+        val ex = ic.getExtractedText(ExtractedTextRequest(), 0)
+        if (ex?.text != null) { // move the cursor behind the question first
+            val end = if (wasSelection) maxOf(ex.selectionStart, ex.selectionEnd) else maxOf(ex.selectionStart, ex.selectionEnd) + now.third.second
+            ic.setSelection(end + ex.startOffset, end + ex.startOffset)
+        }
+        val typed = ThothWrite.afterText(out)
+        ic.commitText(typed, 1)
+        undoOriginal = ""; undoResult = typed
+        return true
+    }
+
     /** Thoth E TAIL: replaces the dictated text that still sits right before the cursor with its cleaned version. */
     private fun replaceDictated(ime: LatinIME, dictated: String, out: String): Boolean {
         val ic = ime.currentInputConnection ?: run { setBusy(false, "No input connection"); return false }
@@ -751,6 +844,7 @@ object HermesController {
             ThothWrite.Apply.REPLACE -> applyResult(ime, connection, p.sent, p.wasSelection, p.fromClipboard, p.out)
             ThothWrite.Apply.INSERT -> insertResult(ime, p.mode.builtin == HermesMode.CONTINUE, p.sent, p.out)
             ThothWrite.Apply.TAIL -> replaceDictated(ime, p.sent, p.out)
+            ThothWrite.Apply.AFTER -> insertAfter(ime, connection, p.sent, p.wasSelection, p.out)
         }
         if (!ok) { pending = null; return }
         pending = null
@@ -967,5 +1061,274 @@ object HermesController {
         if (intent == null) { setBusy(false, "Isha app is not installed"); return }
         intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
         try { ctx.startActivity(intent); dismiss() } catch (_: Exception) { setBusy(false, "Could not open Isha") }
+    }
+
+    // ================================================================================================================
+    // Thoth F: Hermes + Obsidian (capture, remind me, project note, find note, dates, photo to text, voice note)
+    // Everything starts from a tap, goes only to the Mac route (ThothPrivacy-gated), never logs, never keeps text.
+    // ================================================================================================================
+
+    private fun captureHint() = "Saves your text to Obsidian > Keyboard Inbox (${ThothVault.tagLine(ThothVault.cleanTags(capTags, ""))})"
+
+    private fun endpointOrNull(view: View): Pair<String, String>? {
+        val ctx = view.context.applicationContext
+        val endpoint = HermesSettings.endpoint(ctx); val token = HermesSettings.token(ctx)
+        if (endpoint.isBlank() || token.isNullOrBlank()) { setBusy(false, "Set endpoint + token in the Thoth Keyboard app"); return null }
+        return endpoint to token
+    }
+
+    /** Runs [work] off the main thread and shows its text as a toast (works even after the strip row was closed). */
+    private fun toastTask(view: View, busyText: String, work: (String, String) -> String) {
+        if (offlineBlock()) return
+        val (ep, tk) = endpointOrNull(view) ?: return
+        if (popup != null) setBusy(true, busyText) else android.widget.Toast.makeText(view.context, busyText, android.widget.Toast.LENGTH_SHORT).show()
+        Thread {
+            val res = try { Result.success(work(ep, tk)) } catch (e: HermesException) { Result.failure(e) }
+            main.post {
+                val msg = res.getOrNull() ?: (res.exceptionOrNull()?.message ?: "Failed")
+                if (popup != null) { busy = false; setBusy(false, msg) } else android.widget.Toast.makeText(view.context, msg, android.widget.Toast.LENGTH_LONG).show()
+            }
+        }.start()
+    }
+
+    // ---- 12 capture with tags ----
+    private fun captureSave(view: View, ime: LatinIME, connection: RichInputConnection) {
+        if (isBlocked(ime)) { setBusy(false, "Off in password / e-mail fields"); return }
+        val text = textForSend(view, ime, connection)
+        if (text.isNullOrBlank()) { setBusy(false, "Nothing to save \u2014 type or select text first"); return }
+        val tags = ThothVault.cleanTags(capTags, text)
+        netTask(view, "Saving\u2026") { ep, tk -> HermesMac.capture(ep, tk, text, tags) }
+    }
+
+    // ---- 13 remind me: parse on the Mac, show what and when, create only after "Set reminder" ----
+    private fun remindParse(view: View, ime: LatinIME, connection: RichInputConnection) {
+        if (busy) return
+        if (isBlocked(ime)) { setBusy(false, "Off in password / e-mail fields"); return }
+        val text = readText(ime, connection)?.first?.trim()?.take(400)
+        if (text.isNullOrBlank()) { setBusy(false, "Type e.g.  remind me 5pm call Rahul  then tap Remind me"); return }
+        if (offlineBlock()) return
+        val (ep, tk) = endpointOrNull(view) ?: return
+        setBusy(true, "Reading the time\u2026")
+        Thread {
+            val res = try { Result.success(HermesMac.remindParse(ep, tk, text)) } catch (e: HermesException) { Result.failure(e) }
+            main.post {
+                busy = false
+                val r = res.getOrNull()
+                if (r == null) { setBusy(false, res.exceptionOrNull()?.message ?: "Failed"); return@post }
+                setBusy(false, "Check the time above, then tap Set reminder")
+                showTextBar(view, "Reminder \u2014 nothing is set yet", "${r.human}\n${r.what}", listOf(
+                    "Set reminder" to { dismissBar(); remindSet(view, text) },
+                    "Dismiss" to { dismissBar(); setBusy(false, "No reminder created") }))
+            }
+        }.start()
+    }
+
+    private fun remindSet(view: View, text: String) {
+        if (offlineBlock()) return
+        val (ep, tk) = endpointOrNull(view) ?: return
+        setBusy(true, "Setting the reminder\u2026")
+        Thread {
+            val res = try { Result.success(HermesMac.remindSet(ep, tk, text)) } catch (e: HermesException) { Result.failure(e) }
+            main.post {
+                busy = false
+                val r = res.getOrNull()
+                if (r == null) { setBusy(false, res.exceptionOrNull()?.message ?: "Failed \u2014 no reminder was created"); return@post }
+                setBusy(false, "Reminder set: ${r.human}")
+                showTextBar(view, "Reminder set \u2713 (Hermes will message you on Telegram)", "${r.human}\n${r.what}", listOf("OK" to { dismissBar() }))
+            }
+        }.start()
+    }
+
+    // ---- 14 project note: picker from Projects/_Projects.md, append a dated line under 'From keyboard' ----
+    private fun fetchProjects(view: View, ime: LatinIME, connection: RichInputConnection) {
+        if (busy) return
+        if (offlineBlock()) return
+        val (ep, tk) = endpointOrNull(view) ?: return
+        setBusy(true, "Getting projects\u2026")
+        Thread {
+            val res = try { Result.success(HermesMac.projects(ep, tk)) } catch (e: HermesException) { Result.failure(e) }
+            main.post {
+                if (popup == null) { busy = false; return@post }
+                busy = false
+                val list = res.getOrNull()
+                if (list == null) { setBusy(false, res.exceptionOrNull()?.message ?: "Failed"); return@post }
+                projectList = list; armed = null; page = Page.PROJECTS
+                statusText = if (list.isEmpty()) "No projects found" else "Pick a project \u2014 tap twice to add your text"
+                render(view, ime, connection, true); scrollRef?.scrollTo(0, 0)
+            }
+        }.start()
+    }
+
+    private fun projectNote(view: View, ime: LatinIME, connection: RichInputConnection, p: ThothVault.Project) {
+        if (busy) return
+        if (isBlocked(ime)) { setBusy(false, "Off in password / e-mail fields"); return }
+        val text = textForSend(view, ime, connection)
+        if (text.isNullOrBlank()) { setBusy(false, "Nothing to add \u2014 type or select text first"); return }
+        if (armed != "proj:" + p.id) { // first tap only arms: a second tap on the same project writes the line
+            armed = "proj:" + p.id
+            val shown = text.replace(Regex("\\s+"), " ").trim().let { if (it.length > 40) it.take(40) + "\u2026" else it }
+            statusText = "Add \u201C$shown\u201D to ${p.name}? Tap again"
+            render(view, ime, connection, true)
+            return
+        }
+        armed = null
+        render(view, ime, connection, true)
+        netTask(view, "Adding\u2026") { ep, tk -> HermesMac.projectNote(ep, tk, p.id, text); "Added to ${p.name} \u2713" }
+    }
+
+    // ---- 15 find a note and insert its [[link]] ----
+    private fun findNote(view: View, ime: LatinIME, connection: RichInputConnection) {
+        if (busy) return
+        if (isBlocked(ime)) { setBusy(false, "Off in password / e-mail fields"); return }
+        connection.finishComposingText()
+        val sel = connection.getSelectedText(0)?.toString()
+        val before = connection.getTextBeforeCursor(120, 0)?.toString().orEmpty()
+        val cands = ThothVault.queryCandidates(sel, before)
+        if (cands.isEmpty()) { setBusy(false, "Type or select a few words of the note title first"); return }
+        if (offlineBlock()) return
+        val (ep, tk) = endpointOrNull(view) ?: return
+        val tails = cands.map { if (it.fromSelection) sel.orEmpty() else before.takeLast(it.replaceChars) }
+        setBusy(true, "Searching your vault\u2026")
+        Thread {
+            var found: Triple<ThothVault.Query, String, List<ThothVault.Hit>>? = null
+            var error: HermesException? = null
+            try {
+                for ((i, q) in cands.withIndex()) {
+                    val hits = HermesMac.search(ep, tk, q.text)
+                    if (hits.isNotEmpty()) { found = Triple(q, tails[i], hits); break }
+                }
+            } catch (e: HermesException) { error = e }
+            main.post {
+                busy = false
+                val f = found
+                when {
+                    error != null -> setBusy(false, error.message ?: "Failed")
+                    f == null -> setBusy(false, "No note found for \u201C${cands.first().text}\u201D")
+                    else -> { setBusy(false, "${f.third.size} found \u2014 tap one to insert its link"); showHitsBar(view, ime, connection, f.first, f.second, f.third) }
+                }
+            }
+        }.start()
+    }
+
+    private fun showHitsBar(view: View, ime: LatinIME, connection: RichInputConnection, q: ThothVault.Query, tail: String, hits: List<ThothVault.Hit>) {
+        val col = LinearLayout(view.context).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(TextView(view.context).apply { text = "Notes for \u201C${q.text}\u201D \u2014 tap to insert the link"; setTextColor(0xFFB0BEC5.toInt()); textSize = 12f })
+        hits.take(5).forEach { h ->
+            col.addView(LinearLayout(view.context).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(view, 8), dp(view, 6), dp(view, 8), dp(view, 6))
+                background = GradientDrawable().apply { cornerRadius = dp(view, 8).toFloat(); setColor(0xFF2C3E47.toInt()) }
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(view, 4) }
+                addView(TextView(view.context).apply { text = h.title; setTextColor(Color.WHITE); textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END })
+                addView(TextView(view.context).apply { text = ThothVault.hitDetail(h); setTextColor(0xFF90A4AE.toInt()); textSize = 12f; setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END })
+                setOnClickListener { dismissBar(); insertLink(view, ime, connection, q, tail, h) }
+            })
+        }
+        col.addView(barButtons(view, "Dismiss" to { dismissBar(); setBusy(false, "Nothing inserted") }))
+        showBar(view, col)
+    }
+
+    /** Puts the note's [[link]] where the search words are (selection, or the typed words before the cursor), with Undo. */
+    private fun insertLink(view: View, ime: LatinIME, connection: RichInputConnection, q: ThothVault.Query, tail: String, h: ThothVault.Hit) {
+        val ic = ime.currentInputConnection ?: run { setBusy(false, "No input connection"); return }
+        connection.finishComposingText()
+        val link = ThothVault.linkFor(h)
+        if (q.fromSelection) {
+            val now = ic.getSelectedText(0)?.toString()
+            if (now == tail) { ic.commitText(link, 1); undoOriginal = tail; undoResult = link }
+            else { ic.commitText(link, 1); undoOriginal = ""; undoResult = link }
+        } else {
+            val tailNow = ic.getTextBeforeCursor(q.replaceChars, 0)?.toString()
+            if (tailNow == tail) {
+                ic.beginBatchEdit(); ic.deleteSurroundingText(q.replaceChars, 0); ic.commitText(link + q.trailing, 1); ic.endBatchEdit()
+                undoOriginal = tail; undoResult = link + q.trailing
+            } else { ic.commitText(link, 1); undoOriginal = ""; undoResult = link } // text moved on: insert at the cursor, replace nothing
+        }
+        anchor?.get()?.let { render(it, ime, connection, true) }
+        setBusy(false, "Inserted $link \u2014 Undo available")
+    }
+
+    // ---- 17 photo / screenshot to text ----
+    private fun startScan(view: View, ime: LatinIME) {
+        if (isBlocked(ime)) { setBusy(false, "Off in password / e-mail fields"); return }
+        if (offlineBlock()) return
+        endpointOrNull(view) ?: return
+        val i = android.content.Intent(view.context, ThothOcrActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        try { scanAutoShown = false; ThothOcr.clear(); view.context.startActivity(i); dismiss() } catch (_: Exception) { setBusy(false, "Could not open the picture picker") }
+    }
+
+    /** The OCR activity finished: show the text above the keyboard once it is back on screen. */
+    fun onScanReady() { scanAutoShown = false; main.postDelayed({ if (showPendingScan()) scanAutoShown = true }, 900) }
+
+    /** Shows the waiting scan in the preview bar (Insert / Copy / Send to Hermes / Dismiss). [force] = from the Last scan chip. */
+    private fun showPendingScan(force: Boolean = false): Boolean {
+        val s = ThothOcr.peek() ?: return false
+        val view = anchor?.get() ?: return false
+        val ime = lastIme?.get() ?: return false
+        val conn = lastConn?.get() ?: return false
+        if (!view.isAttachedToWindow || !ime.isInputViewShown) return false
+        if (isBlocked(ime)) return false
+        val text = s.text
+        showTextBar(view, "Text from the picture", text, listOf(
+            "Insert" to { dismissBar(); insertPlain(ime, conn, text); ThothOcr.clear() },
+            "Copy" to { copyText(view, text) },
+            "Send to Hermes" to { toastTask(view, "Sending\u2026") { ep, tk -> HermesMac.send(ep, tk, HermesMac.Target.HERMES, text) } },
+            "Dismiss" to { dismissBar(); ThothOcr.clear() }))
+        return true
+    }
+
+    private fun copyText(view: View, text: String) {
+        (view.context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)?.setPrimaryClip(android.content.ClipData.newPlainText("Thoth", text))
+        android.widget.Toast.makeText(view.context, "Copied", android.widget.Toast.LENGTH_SHORT).show()
+    }
+
+    /** Result bar above the keys: a small title, the text (max 8 lines) and buttons in rows of three. Memory only. */
+    private fun showTextBar(view: View, title: String, text: String, buttons: List<Pair<String, () -> Unit>>) {
+        val col = LinearLayout(view.context).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(TextView(view.context).apply { this.text = title; setTextColor(0xFFB0BEC5.toInt()); textSize = 12f })
+        col.addView(TextView(view.context).apply {
+            this.text = text; setTextColor(Color.WHITE); textSize = 15f
+            maxLines = 8; ellipsize = android.text.TextUtils.TruncateAt.END
+            setPadding(0, dp(view, 4), 0, 0)
+        })
+        buttons.chunked(3).forEach { row -> col.addView(barButtons(view, *row.toTypedArray())) }
+        showBar(view, col)
+    }
+
+    // ---- 18 voice note to text ----
+    private fun voiceNote(view: View, ime: LatinIME, connection: RichInputConnection) {
+        if (ThothVoiceNote.isActive) { if (ThothVoiceNote.isRecording) ThothVoiceNote.stop(); return }
+        if (busy) return
+        if (isBlocked(ime)) { setBusy(false, "Off in password / e-mail fields"); return }
+        if (offlineBlock()) return
+        val (ep, tk) = endpointOrNull(view) ?: return
+        if (android.os.Build.VERSION.SDK_INT >= 23 && ime.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            ThothVoice.openPermissionScreen(ime); setBusy(false, "Allow the microphone, then tap Voice note again"); return
+        }
+        ThothVoice.cancel() // the dictation mic and a voice note never run together
+        dismissBar(); pending = null
+        val l = object : ThothVoiceNote.Listener {
+            override fun onTick() { if (popup != null && page == Page.VNOTE) render(view, ime, connection, true) }
+            override fun onStopped() { if (popup != null) { statusText = "Turning speech into text\u2026"; render(view, ime, connection, true) } }
+            override fun onDone(done: ThothNoteSession.Done) {
+                if (popup != null) { page = Page.VAULT; statusText = ""; render(view, ime, connection, true) }
+                val t = done.text
+                if (t.isBlank()) { setBusy(false, "No speech heard \u2014 nothing saved"); return }
+                showTextBar(view, "Voice note" + if (done.incomplete) " (part of it could not be read)" else "", t, listOf(
+                    "Save note" to { dismissBar(); toastTask(view, "Saving\u2026") { e, k -> HermesMac.capture(e, k, t, listOf("voice")) } },
+                    "Insert" to { dismissBar(); insertPlain(ime, connection, t) },
+                    "Copy" to { copyText(view, t) },
+                    "To Hermes" to { dismissBar(); toastTask(view, "Sending\u2026") { e, k -> HermesMac.send(e, k, HermesMac.Target.HERMES, t) } },
+                    "Dismiss" to { dismissBar(); setBusy(false, "Voice note discarded") }))
+            }
+            override fun onFailed(message: String) {
+                if (popup != null) { page = Page.VAULT; render(view, ime, connection, true) }
+                setBusy(false, message)
+            }
+        }
+        if (!ThothVoiceNote.start(ime, ep, tk, l)) { setBusy(false, "Microphone problem \u2014 try again"); return }
+        page = Page.VNOTE; armed = null
+        statusText = "Recording \u2014 tap Stop when done (max 3 min, nothing is kept)"
+        render(view, ime, connection, true); scrollRef?.scrollTo(0, 0)
     }
 }

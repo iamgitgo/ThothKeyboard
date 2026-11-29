@@ -94,6 +94,7 @@ object ThothVoice {
 
     /** Mic icon tap: start, or stop when already listening. */
     fun onMicKey(ime: LatinIME, connection: RichInputConnection) {
+        if (ThothVoiceNote.isActive) ThothVoiceNote.cancel() // Thoth F: the mic key and a voice note never record together
         if (isListening) { stop(); return }
         machine?.cancel() // a stop that is still waiting for its last result: close it, then start fresh
         mac?.cancel()
@@ -151,7 +152,7 @@ object ThothVoice {
         if (machine === m && m.isRunning) { stateListener?.invoke(true); keyRedraw?.invoke(); tick() }
     }
 
-    private fun openPermissionScreen(ime: Context) {
+    internal fun openPermissionScreen(ime: Context) {
         val i = Intent(ime, ThothMicPermissionActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         try { ime.startActivity(i) } catch (_: Exception) { toast(ime, "Allow the microphone for Thoth Keyboard in Settings > Apps") }
     }
@@ -227,7 +228,7 @@ object ThothVoice {
     }
 
     /** The microphone for the Hinglish path: 16 kHz mono PCM16, 100 ms blocks, read on a helper thread. Memory only. */
-    private class MicRecorder(private val onBlock: (ShortArray) -> Unit) {
+    internal class MicRecorder(private val onBlock: (ShortArray) -> Unit) {
         @Volatile private var running = false
         private var ar: AudioRecord? = null
         private var thread: Thread? = null

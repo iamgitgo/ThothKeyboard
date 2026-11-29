@@ -87,6 +87,14 @@ SPDX-License-Identifier: Apache-2.0 AND GPL-3.0-only
             </intent-filter>
         </activity>
 
+        <!-- Thoth F: opens the system picture picker for "Photo to text"; started only by the user's tap in the keyboard -->
+        <activity android:name="helium314.keyboard.hermes.ThothOcrActivity"
+                android:label="Thoth Keyboard"
+                android:theme="@android:style/Theme.Translucent.NoTitleBar"
+                android:excludeFromRecents="true"
+                android:taskAffinity=""
+                android:exported="false" />
+
         <activity android:name="helium314.keyboard.hermes.ThothMicPermissionActivity"
                 android:label="Thoth Keyboard"
                 android:theme="@android:style/Theme.Translucent.NoTitleBar"

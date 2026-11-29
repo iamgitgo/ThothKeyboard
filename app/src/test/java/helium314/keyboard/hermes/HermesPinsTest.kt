@@ -10,8 +10,8 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class HermesPinsTest {
-    @Test fun defaultsAreFixHinglishShorter() {
-        assertEquals(listOf(HermesMode.FIX, HermesMode.HINGLISH, HermesMode.SHORTER), HermesPins.parse(null))
+    @Test fun defaultsAreFixHinglishChinese() {
+        assertEquals(listOf(HermesMode.FIX, HermesMode.HINGLISH, HermesMode.TRANSLATE_ZH), HermesPins.parse(null))
         assertEquals(HermesPins.DEFAULT, HermesPins.parse("garbage,,FIX,FIX"))
     }
 
@@ -47,5 +47,17 @@ class HermesPinsTest {
         assertEquals(HermesErrors.UNREACHABLE, HermesErrors.fromException(SocketTimeoutException("connect timed out")))
         assertEquals(HermesErrors.TIMEOUT, HermesErrors.fromException(SocketTimeoutException("Read timed out")))
         assertTrue(HermesErrors.TIMEOUT.contains("30"))
+    }
+}
+
+class HermesPinsMigrationTest {
+    @Test fun nothingStoredMeansTheNewDefaultAppliesByItself() = assertEquals(null, HermesPins.migrateZh(null))
+    @Test fun oldDefaultSwapsShorterForChineseInTheSameSlot() =
+        assertEquals("FIX,HINGLISH,TRANSLATE_ZH", HermesPins.migrateZh("FIX,HINGLISH,SHORTER"))
+    @Test fun customPinsKeepEveryChoice() {
+        assertEquals("SHORTER2", "SHORTER2") // placeholder guard so the next cases read clearly
+        assertEquals("POLITE,TRANSLATE_ZH,c:abc", HermesPins.migrateZh("POLITE,SHORTER,c:abc"))
+        assertEquals(null, HermesPins.migrateZh("POLITE,FIX,REPLY"))            // no default to replace: unchanged
+        assertEquals(null, HermesPins.migrateZh("TRANSLATE_ZH,FIX,SHORTER"))    // already pinned
     }
 }

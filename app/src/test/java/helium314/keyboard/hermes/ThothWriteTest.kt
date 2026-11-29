@@ -138,7 +138,8 @@ class ThothWriteTest {
         assertEquals(ThothWrite.Apply.INSERT, ThothWrite.applyFor(HermesMode.CONTINUE, ThothWrite.SourceKind.FIELD))
         assertEquals(ThothWrite.Apply.INSERT, ThothWrite.applyFor(HermesMode.SUMMARIZE, ThothWrite.SourceKind.CLIPBOARD)) // never overwrite the field
         assertEquals(ThothWrite.Apply.REPLACE, ThothWrite.applyFor(HermesMode.SUMMARIZE, ThothWrite.SourceKind.SELECTION))
-        assertEquals(ThothWrite.Apply.REPLACE, ThothWrite.applyFor(HermesMode.ASK, ThothWrite.SourceKind.FIELD))
+        assertEquals(ThothWrite.Apply.AFTER, ThothWrite.applyFor(HermesMode.ASK, ThothWrite.SourceKind.FIELD)); assertEquals(ThothWrite.Apply.AFTER, ThothWrite.applyFor(HermesMode.ASK, ThothWrite.SourceKind.SELECTION))
+        assertEquals("Insert below", ThothWrite.applyLabel(ThothWrite.Apply.AFTER)); assertEquals("\nThe answer", ThothWrite.afterText("  The answer \n"))
         assertEquals("Replace", ThothWrite.applyLabel(ThothWrite.Apply.REPLACE)); assertEquals("Replace", ThothWrite.applyLabel(ThothWrite.Apply.TAIL))
         assertEquals("Insert", ThothWrite.applyLabel(ThothWrite.Apply.INSERT))
     }

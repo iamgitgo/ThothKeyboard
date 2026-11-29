@@ -42,7 +42,14 @@ object HermesSettings {
     fun setCustomModes(c: Context, list: List<CustomMode>) = prefs(c).edit { putString("custom_modes", CustomModes.serialize(list)) }
 
     /** Pinned strip entries (built-in or custom). Same preference as [pinned]; old values keep working. */
-    fun pinnedRefs(c: Context): List<ModeRef> = HermesPins.parseRefs(prefs(c).getString("pinned_modes", null), customModes(c))
+    fun pinnedRefs(c: Context): List<ModeRef> {
+        val p = prefs(c)
+        if (!p.getBoolean("pin_zh_migrated", false)) { // Thoth F step 1: English to Chinese pinned by default, once, keeping the user's picks
+            HermesPins.migrateZh(p.getString("pinned_modes", null))?.let { p.edit { putString("pinned_modes", it) } }
+            p.edit { putBoolean("pin_zh_migrated", true) }
+        }
+        return HermesPins.parseRefs(p.getString("pinned_modes", null), customModes(c))
+    }
     fun setPinnedRefs(c: Context, refs: List<ModeRef>) {
         val customs = customModes(c)
         prefs(c).edit { putString("pinned_modes", HermesPins.serializeRefs(HermesPins.parseRefs(HermesPins.serializeRefs(refs), customs))) }

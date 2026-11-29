@@ -22,7 +22,8 @@ object HermesMac {
         NEST_HUB("nest_hub", "Nest Hub"),
     }
 
-    private fun call(feature: ThothPrivacy.Feature, endpoint: String, token: String, method: String, path: String, body: JSONObject?, timeoutMs: Int = 30_000): String {
+    private fun call(feature: ThothPrivacy.Feature, endpoint: String, token: String, method: String, path: String, body: JSONObject?, timeoutMs: Int = 30_000,
+                      rawBody: String? = null, bytes: ByteArray? = null, contentType: String? = null, userErrors: Boolean = false): String {
         if (endpoint.isBlank() || token.isBlank()) throw HermesException("Set endpoint + token in the Thoth Keyboard app")
         val priv = ThothPrivacy.begin(feature) // kill switch gate + today's count (no text)
         val conn = try { URL("$endpoint$path").openConnection() as HttpURLConnection } catch (_: Exception) { priv.end(); throw HermesException("Bad endpoint URL") }
@@ -32,15 +33,25 @@ object HermesMac {
             conn.readTimeout = timeoutMs
             conn.requestMethod = method
             conn.setRequestProperty("Authorization", "Bearer $token")
-            if (body != null) {
+            if (bytes != null) { // Thoth F photo to text: image bytes, never stored
+                conn.doOutput = true
+                conn.setFixedLengthStreamingMode(bytes.size)
+                conn.setRequestProperty("Content-Type", contentType ?: "application/octet-stream")
+                conn.outputStream.use { it.write(bytes) }
+            } else if (body != null || rawBody != null) {
                 conn.doOutput = true
                 conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                conn.outputStream.use { it.write(body.toString().toByteArray()) }
+                conn.outputStream.use { it.write((rawBody ?: body.toString()).toByteArray()) }
             }
             val code = conn.responseCode
             priv.ensureOnline()
             if (code == 401) throw HermesException("Token rejected")
-            if (code == 400) throw HermesException("Nothing to send")
+            if (code == 413) throw HermesException("Too big for the Mac route")
+            if (code == 400) {
+                // Thoth F routes answer 400 with a short, fixed sentence (never the text you sent): show it as is
+                val msg = if (userErrors) ThothVault.parseError(conn.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()) else ""
+                throw HermesException(msg.ifBlank { "Nothing to send" })
+            }
             if (code != 200) throw HermesException("Failed (server $code)")
             return conn.inputStream.bufferedReader().use { it.readText() }.also { priv.ensureOnline() }
         } catch (e: HermesException) { throw e
@@ -66,6 +77,39 @@ object HermesMac {
     fun sendToMac(endpoint: String, token: String, text: String): String =
         JSONObject(call(ThothPrivacy.Feature.MAC_CLIPS, endpoint, token, "POST", "/v1/clip", JSONObject().put("text", text)))
             .optString("result").ifBlank { "Sent to Mac" }
+
+    // ---------------- Thoth F: Hermes + Obsidian routes (each call is gated by ThothPrivacy, shows in the panel) ----------------
+
+    /** 12 / 18: new note in Obsidian > Keyboard Inbox (never overwrites). Returns the server's short message. */
+    fun capture(endpoint: String, token: String, text: String, tags: List<String>): String =
+        ThothVault.parseResult(call(ThothPrivacy.Feature.VAULT, endpoint, token, "POST", "/v1/capture", null, rawBody = ThothVault.captureBody(text, tags), userErrors = true))
+            .ifBlank { "Saved to Obsidian inbox" }
+
+    /** 13 step 1: the Mac reads the time and says what it would set. Creates NOTHING. */
+    fun remindParse(endpoint: String, token: String, text: String): ThothVault.Remind =
+        ThothVault.parseRemind(call(ThothPrivacy.Feature.VAULT, endpoint, token, "POST", "/v1/remind", null, rawBody = ThothVault.remindBody(text, false), userErrors = true))
+            ?: throw HermesException("Could not read that reminder")
+
+    /** 13 step 2: only after the user tapped \"Set reminder\". Hermes creates one Telegram reminder; the reply says what and when. */
+    fun remindSet(endpoint: String, token: String, text: String): ThothVault.Remind =
+        ThothVault.parseRemind(call(ThothPrivacy.Feature.VAULT, endpoint, token, "POST", "/v1/remind", null, timeoutMs = 60_000, rawBody = ThothVault.remindBody(text, true), userErrors = true))
+            ?: throw HermesException("Reminder not confirmed")
+
+    fun projects(endpoint: String, token: String): List<ThothVault.Project> =
+        ThothVault.parseProjects(call(ThothPrivacy.Feature.VAULT, endpoint, token, "GET", "/v1/projects", null, userErrors = true))
+
+    /** 14: one dated line appended under 'From keyboard' on the chosen project page. */
+    fun projectNote(endpoint: String, token: String, id: String, text: String): String =
+        ThothVault.parseResult(call(ThothPrivacy.Feature.VAULT, endpoint, token, "POST", "/v1/project_note", null, rawBody = ThothVault.projectNoteBody(id, text), userErrors = true))
+            .ifBlank { "Added" }
+
+    /** 15: read-only title + path + one-line snippet, max 8 rows. */
+    fun search(endpoint: String, token: String, q: String): List<ThothVault.Hit> =
+        ThothVault.parseHits(call(ThothPrivacy.Feature.VAULT, endpoint, token, "POST", "/v1/vault_search", null, rawBody = ThothVault.searchBody(q), userErrors = true))
+
+    /** 17: picked image (JPEG/PNG bytes) to text with Apple Vision on the Mac. Not stored there. */
+    fun ocr(endpoint: String, token: String, jpeg: ByteArray): String =
+        ThothStt.parseText(call(ThothPrivacy.Feature.OCR, endpoint, token, "POST", "/v1/ocr", null, timeoutMs = 60_000, bytes = jpeg, contentType = "image/jpeg", userErrors = true)).orEmpty()
 
     fun macClips(endpoint: String, token: String): List<String> {
         val arr = JSONObject(call(ThothPrivacy.Feature.MAC_CLIPS, endpoint, token, "GET", "/v1/clip", null)).optJSONArray("items") ?: return emptyList()

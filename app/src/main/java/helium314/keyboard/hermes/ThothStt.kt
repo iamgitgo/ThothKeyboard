@@ -61,9 +61,10 @@ object ThothStt {
     }
 
     /** Blocking: call OFF the main thread. Never throws; connection problems are [ThothMacDictation.Reply.Unreachable]. */
-    fun transcribe(endpoint: String, token: String, pcm: ShortArray, handle: Handle): ThothMacDictation.Reply {
+    fun transcribe(endpoint: String, token: String, pcm: ShortArray, handle: Handle,
+                   feature: ThothPrivacy.Feature = ThothPrivacy.Feature.VOICE_HINGLISH): ThothMacDictation.Reply {
         if (endpoint.isBlank() || token.isBlank()) return ThothMacDictation.Reply.Failed("Set endpoint + token in the Thoth Keyboard app")
-        val priv = try { ThothPrivacy.begin(ThothPrivacy.Feature.VOICE_HINGLISH) } catch (_: HermesException) { return ThothMacDictation.Reply.Offline }
+        val priv = try { ThothPrivacy.begin(feature) } catch (_: HermesException) { return ThothMacDictation.Reply.Offline }
         val conn = try { URL("$endpoint/v1/stt").openConnection() as HttpURLConnection } catch (_: Exception) {
             priv.end(); return ThothMacDictation.Reply.Failed("Bad endpoint URL")
         }
