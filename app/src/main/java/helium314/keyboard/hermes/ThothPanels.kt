@@ -93,10 +93,16 @@ object ThothNavGuard {
 
     private fun adjust(v: android.view.View) {
         if (!v.isShown || v.height == 0) return
-        val wi = androidx.core.view.ViewCompat.getRootWindowInsets(v) ?: return
-        val nav = wi.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars()).bottom
-        val loc = IntArray(2); v.getLocationInWindow(loc)
-        val navTop = v.rootView.height - nav
+        val wi = androidx.core.view.ViewCompat.getRootWindowInsets(v)
+        var nav = wi?.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0
+        // Samsung's IME window can report 0 here while still drawing its switcher icon: fall back to the system nav bar height.
+        if (nav == 0) {
+            val r = v.resources
+            val id = r.getIdentifier("navigation_bar_height", "dimen", "android")
+            nav = if (id > 0) r.getDimensionPixelSize(id) else (48 * r.displayMetrics.density).toInt()
+        }
+        val loc = IntArray(2); v.getLocationOnScreen(loc)
+        val navTop = v.resources.displayMetrics.heightPixels - nav
         val want = neededPadding(v.paddingBottom, loc[1] + v.height, navTop)
         if (want != v.paddingBottom) v.setPadding(v.paddingLeft, v.paddingTop, v.paddingRight, want)
     }
