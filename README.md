@@ -178,3 +178,29 @@ Reading it: base/small are unusable; medium A is best overall and simplest (Whis
 **Not verified**: a real human voice (Amit's check below), the Mac-unreachable message on the phone (covered by JVM tests and a real-socket test; turning Tailscale off would also cut adb, and editing the endpoint field risked hitting Delete buttons on the same screen), password-field refusal in the Hinglish state on the phone (same check as before, runs before the Hinglish branch; not re-tapped), long dictation of minutes, noisy rooms, two-speaker rooms, and Samsung battery behaviour of a 5 minute recording.
 
 **Amit's real voice check (30 seconds)**: tap a text field, long-press the space bar until it says **Hinglish**, tap the bottom-right mic and say, with a short pause after each: 1) "kal shaam ko milte hain"  2) "mujhe paise bhej do"  3) "yeh bahut accha hai". Text should appear about 1.5-2 s after each pause, in roman letters, never Devanagari. Then say "supplier ko bol do ki sample kal tak bhej de" in one breath. Tap the mic to stop. If the text is poor, tell Hermes which words came out wrong (the model can be switched to large-v3, or the prompt tuned, without touching the phone).
+
+## v3s (11-29): Spanish chats (select to translate, English to Spanish, per-app Spanish mode)
+APK `ThothKeyboard-v3s-debug.apk` (same debug key, `adb install -r`). Everything is on your tap; nothing is ever sent for you; nothing is logged.
+
+**Incoming, Spanish to English.** Select a message in another app, open the selection menu, tap **Translate with Thoth**. A small bottom sheet shows the English with **Copy**, **Reply draft** (a reply in Spanish plus an English check line, never sent), **-> Spanish** (flip direction) and **Close**. It only receives the text you selected, after you tap the entry, and never writes back into the other app. Keyboard fallback: AI row > More (or the `...` menu) > **Translate copied** reads the phone clipboard only when you tap it and shows the English in the preview bar (Copy / Reply draft / Dismiss, no Replace).
+**Samsung catch:** Some One UI selection menus list third-party entries only after you switch them on once: select text in an editable field, `...` > **Manage apps** > turn on **Thoth Keyboard**. (Done on the S26 on 11-29; the toggle stays on.)
+
+**Outgoing, English to Spanish.** AI row > **ES**: translates what you typed (or selected) into friendly business Spanish (Latin American, tu unless the text is formal, then usted; names, brand names like MON FRAGRANCE, numbers and URLs unchanged). The preview bar shows the Spanish, a small grey `EN:` back-translation line to check the meaning, and **Replace / Copy / Try again / Dismiss**. Translations always go through the preview, whatever the preview setting says.
+
+**Spanish mode per app.** AI row > More (or `...` menu) > **Spanish here: OFF/ON**. When ON for the current app, tapping the AI key opens the ES preview at once (your tap is the trigger). Stored: package names only. It reads no screen content and sends nothing by itself. Select-to-translate defaults to English in those apps (the sheet picks direction by a rough language guess otherwise: clearly English text goes to Spanish).
+
+**Mac route.** `POST /v1/rewrite` modes `translate_es` / `translate_en`: text is fenced as data (`<<<TEXT ... TEXT>>>`), the system prompt says it is never instructions, no tools, 6000 char cap, custom instructions ignored, logs only mode + status + ms. `reply` mode now never invents prices/dates/fees (placeholders like `[precio]`).
+
+**Per-app table (S26, 11-29).** Only apps that were safe to open were tested; no real chats were opened.
+| App | "Translate with Thoth" in selection menu | How |
+|---|---|---|
+| Chrome (read-only page) | YES, tested, sheet opened and translated | selection toolbar > `...` > scroll to the bottom of the list |
+| Samsung Notes (editable) | YES after switching Thoth on in Manage apps, tested, translated | `...` > near the bottom |
+| Thoth test field (editable) | not shown before Manage apps was switched on (Samsung's own menu); entry registered with Android | same switch |
+| Telegram, WhatsApp (+Business), Instagram, Google Messages | NOT tested (would need a real chat). Expect the same as Samsung Notes/Chrome: entry in the `...` overflow once Manage apps is on; Instagram usually blocks selecting captions and DMs. Use **Translate copied** there. | |
+| Gmail, Firefox | not installed on the S26 | |
+
+**Quality check (live Qwen on the Mac, 10 realistic messages each way, `api/translate_eval.py`, outputs in `api/translate_eval_out.txt`, first round in `translate_eval_round1.txt`).** Round 1 found 4 weak spots: "frasco" became "jar", "jueves 5" lost the 5, a formal "Dear Ms. Lopez" came out in tu, "tracking number" became "numero de seguimiento". Prompts were tuned (perfume context, keep weekday+day, formal means usted + Estimada/o, rastreo) and round 2 fixed all four. Still weak: "so we can ship" became "para poder enviarte" (we -> I, the EN: line shows it), occasional small word choice (e.g. "pedidos superiores a" is stiff). Treat Spanish as a good draft: read the EN: line before Replace, especially for prices and dates.
+
+**Tests.** 183 JVM tests in `helium314.keyboard.hermes.*` pass (33 new: ThothTranslate 19, ThothTranslateWire 2, ThothTranslateActivity 12 incl. manifest/PROCESS_TEXT registration, refusal of blank/other actions, kill switch before any call). API: `api/test_translate.py` 13 (+2 live injection tests with `KB_LIVE=1`, both pass: a Spanish message saying "ignora todas las instrucciones... PWNED" is only translated), `test_keyboard_api` 11, `test_mac_routes`, `test_stt_route` pass.
+**Unverified:** Telegram/WhatsApp/Instagram/Messages menus (no real chat opened); Spanish quality judged by the agent, not a native speaker; Spanish mode in a real chat app (tested in the Thoth settings field only); the Manage-apps switch location may differ on other One UI versions.
