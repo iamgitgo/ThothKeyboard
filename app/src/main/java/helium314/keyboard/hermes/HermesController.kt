@@ -270,10 +270,10 @@ object HermesController {
             }
             Page.MORE -> {
                 add("\u25C2 Back") { go(backTarget(Page.MORE) ?: Page.MAIN) }
+                // Thoth E: the writing helpers live in three groups, right after Back so they are seen first; the older flat modes follow
+                ModeGroup.entries.forEach { g -> add("${g.title} \u25B8", tool = true) { go(groupPage(g)) } }
                 add("Translate copied", tool = true) { translateCopied(view, ime, connection) }
                 add(spanishToggleLabel(view, ime), accent = spanishOn(view, ime)) { toggleSpanish(view, ime, connection) }
-                // Thoth E: the writing helpers live in three groups; the older flat modes follow
-                ModeGroup.entries.forEach { g -> add("${g.title} \u25B8", tool = true) { go(groupPage(g)) } }
                 add(cleanToggleLabel(view), accent = HermesSettings.dictateClean(view.context)) { toggleClean(view, ime, connection) }
                 modes(HermesPins.moreFlatRefs(HermesPins.mainRefs(HermesSettings.pinnedRefs(view.context), profile), HermesSettings.customModes(view.context)))
                 if (undoOriginal != null) add("Undo") { undo(ime, connection) }
@@ -286,6 +286,8 @@ object HermesController {
             }
             Page.TONE -> {
                 add("\u25C2 Back") { go(toneBack) }
+                // Apply sits right after Back so it is always on screen (the slider row is wider than the phone)
+                add("Apply", accent = true) { HermesSettings.setToneStep(view.context, toneStep); run(view, ime, connection, ModeRef.Builtin(ThothWrite.Tone.modeFor(toneStep)), fromSlider = true) }
                 val tl = TextView(view.context).apply {
                     text = ThothWrite.Tone.label(toneStep); setTextColor(Color.WHITE); textSize = 13f; typeface = Typeface.DEFAULT_BOLD
                     gravity = Gravity.CENTER; minWidth = dp(view, 92); setSingleLine()
@@ -300,13 +302,12 @@ object HermesController {
                         override fun onStartTrackingTouch(s: android.widget.SeekBar?) {}
                         override fun onStopTrackingTouch(s: android.widget.SeekBar?) { HermesSettings.setToneStep(view.context, toneStep) }
                     })
-                    layoutParams = LinearLayout.LayoutParams(dp(view, 170), ViewGroup.LayoutParams.WRAP_CONTENT)
+                    layoutParams = LinearLayout.LayoutParams(dp(view, 150), ViewGroup.LayoutParams.WRAP_CONTENT)
                 }
                 r.addView(TextView(view.context).apply { text = "Formal"; setTextColor(0xFFB0BEC5.toInt()); textSize = 12f })
                 r.addView(sb)
                 r.addView(TextView(view.context).apply { text = "Casual"; setTextColor(0xFFB0BEC5.toInt()); textSize = 12f })
                 r.addView(tl)
-                add("Apply", accent = true) { HermesSettings.setToneStep(view.context, toneStep); run(view, ime, connection, ModeRef.Builtin(ThothWrite.Tone.modeFor(toneStep)), fromSlider = true) }
                 if (undoOriginal != null) add("Undo") { undo(ime, connection) }
             }
             Page.TOOLS -> {
