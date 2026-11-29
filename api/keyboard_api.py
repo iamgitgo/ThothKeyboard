@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Thoth Keyboard API: tiny token-locked rewrite route (Tailscale only).
 
+POST /v1/stt       WAV body (16 kHz mono PCM16, max 1 MB) -> {"text": "roman Hinglish"}  (Whisper on the Mac, nothing stored)
 POST /v1/rewrite   {"text": "...", "mode": "fix|shorter|hinglish|translate|polite|firm|casual|expand|reply|telegram|custom",
                     "custom_instruction": "... (only used when mode=custom, capped at 500 chars)"}
                    -> {"result": "..."}
@@ -19,6 +20,7 @@ import time
 import urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mac_routes  # phases 3-4: send / capture / actions / clipboard
+import stt_route   # Hinglish dictation: POST /v1/stt (Mac Whisper)
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -259,8 +261,40 @@ class Handler(BaseHTTPRequestHandler):
             print(f"{self.path} ERR {type(e).__name__}", flush=True)
             return self._send(502, {"error": "failed"})
 
+    def _stt(self):
+        """POST /v1/stt: WAV chunk in (16 kHz mono PCM16), {"text": roman-only} out. Auth already checked.
+        Audio stays in memory (no file), nothing about audio or text is logged."""
+        t0 = time.time()
+        try:
+            n = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            n = 0
+        if n <= 0:
+            return self._send(400, {"error": "empty body"})
+        if n > stt_route.MAX_BODY:  # refuse before reading the body
+            self.close_connection = True
+            return self._send(413, {"error": "audio too large"})
+        try:
+            pcm = stt_route.parse_wav(self.rfile.read(n))
+        except stt_route.BadAudio as e:
+            return self._send(400, {"error": str(e)[:60]})
+        try:
+            text = stt_route.transcribe(pcm, self.server.stt_backend)
+            self._send(200, {"text": text})
+            print(f"stt 200 {int((time.time()-t0)*1000)}ms", flush=True)
+        except Exception as e:  # never include audio or text
+            print(f"stt ERR {type(e).__name__}", flush=True)
+            try:
+                self._send(502, {"error": "speech unavailable"})
+            except Exception:
+                pass
+
     def do_POST(self):
         t0 = time.time()
+        if self.path == "/v1/stt":
+            if not self._authed():
+                return self._send(401, {"error": "bad token"})
+            return self._stt()
         if self.path in ("/v1/send", "/v1/action", "/v1/clip"):
             if not self._authed():
                 return self._send(401, {"error": "bad token"})
@@ -309,6 +343,7 @@ def bind_with_retry():
 def main():
     ip, srv = bind_with_retry()
     srv.token = load_token()
+    srv.stt_backend = stt_route.WorkerBackend()
     print(f"keyboard-api listening on {ip}:{PORT}", flush=True)
     srv.serve_forever()
 
