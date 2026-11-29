@@ -573,6 +573,7 @@ class KeyboardSwitcher private constructor() {
                 latinIME.currentInputEditorInfo, latinIME.mKeyboardActionListener
             )
             inputView.emojiPalettesView.isGone = false
+            helium314.keyboard.hermes.ThothNavGuard.guard(inputView.emojiPalettesView) // Thoth v2c: stay clear of the nav bar
         }
 
         override fun setClipboardKeyboard() {
@@ -594,6 +595,7 @@ class KeyboardSwitcher private constructor() {
                 latinIME.currentInputEditorInfo, latinIME.mKeyboardActionListener
             )
             inputView.clipboardHistoryView.isGone = false
+            helium314.keyboard.hermes.ThothNavGuard.guard(inputView.clipboardHistoryView) // Thoth v2c: stay clear of the nav bar
         }
 
         override fun setNumpadKeyboard() {

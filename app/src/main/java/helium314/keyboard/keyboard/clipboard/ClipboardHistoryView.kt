@@ -99,6 +99,10 @@ class ClipboardHistoryView @JvmOverloads constructor(
             placeholderView = this@ClipboardHistoryView.placeholderView
         }
         val clipboardStrip = KeyboardSwitcher.getInstance().clipboardStrip!!
+        // Thoth v2c: ABC at the top-left of the clipboard header, never under the nav-bar keyboard switcher
+        helium314.keyboard.hermes.ThothPanels.addBackButton(clipboardStrip) {
+            keyboardActionListener.onCodeInput(KeyCode.ALPHA, Constants.NOT_A_COORDINATE, Constants.NOT_A_COORDINATE, false)
+        }
         getEnabledClipboardToolbarKeys(context.prefs()).forEach {
             val key = createToolbarKey(context, it)
             clipboardStrip.addView(key)

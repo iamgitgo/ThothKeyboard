@@ -14,10 +14,11 @@ object ThothLayout {
     /** One icon in the top strip. [label] is only set for the labelled AI button. */
     data class StripItem(val id: String, val code: Int, val description: String, val label: String? = null)
 
-    /** Order matters: Tools, Emoji, Snippets, Send, then the labelled AI button, then the ... overflow menu. */
+    /** Order matters: Tools, Emoji, Mic (v2c), Snippets, Send, then the labelled AI button, then the ... overflow menu. */
     val ITEMS = listOf(
         StripItem("tools", KeyCode.HERMES_TOOLS, "Tools"),
         StripItem("emoji", KeyCode.EMOJI, "Emoji"),
+        StripItem("mic", KeyCode.HERMES_MIC, "Voice typing (dictate)"),
         StripItem("snippets", KeyCode.HERMES_SNIPPETS, "Snippets"),
         StripItem("send", KeyCode.HERMES_SEND, "Send"),
         StripItem("ai", KeyCode.HERMES_AI, "AI", label = "AI"),
@@ -47,5 +48,5 @@ object ThothLayout {
         )
 
     /** Overflow menu entries (page OVERFLOW in [HermesController]); kept here so the list is testable. */
-    val OVERFLOW_LABELS = listOf("Mac clips", "Send to Mac", "Clipboard", "Settings", "Shortcuts")
+    val OVERFLOW_LABELS = listOf("Ask Isha", "Mac clips", "Send to Mac", "Clipboard", "Settings", "Shortcuts")
 }

@@ -155,25 +155,27 @@ private constructor(val themeId: Int, @JvmField val mStyleId: Int) {
                 THEME_LIGHT -> DefaultColors(
                     themeStyle,
                     hasBorders,
+                    // Thoth v2c: Gboard light palette (bg #eceff1, white keys, darker function keys, blue Enter)
                     ContextCompat.getColor(context, R.color.gesture_trail_color_lxx_light),
-                    ContextCompat.getColor(context, R.color.keyboard_background_lxx_light_border),
-                    ContextCompat.getColor(context, R.color.key_background_normal_lxx_light_border),
-                    ContextCompat.getColor(context, R.color.key_background_functional_lxx_light_border),
-                    ContextCompat.getColor(context, R.color.key_background_normal_lxx_light_border),
-                    ContextCompat.getColor(context, R.color.key_text_color_lxx_light),
-                    ContextCompat.getColor(context, R.color.key_hint_letter_color_lxx_light),
+                    "#eceff1".toColorInt(),
+                    Color.WHITE,
+                    "#d3d6db".toColorInt(),
+                    Color.WHITE,
+                    "#202124".toColorInt(),
+                    "#b3202124".toColorInt(),
                     keyboardBackground = backgroundImage
                 )
                 THEME_DARK -> DefaultColors(
                     themeStyle,
                     hasBorders,
-                    ContextCompat.getColor(context, R.color.gesture_trail_color_lxx_dark),
-                    "#263238".toColorInt(),
-                    "#364248".toColorInt(),
-                    "#2d393f".toColorInt(),
-                    "#364248".toColorInt(),
-                    ContextCompat.getColor(context, R.color.key_text_color_lxx_dark),
-                    ContextCompat.getColor(context, R.color.key_hint_letter_color_lxx_dark),
+                    // Thoth v2c: Gboard dark palette (bg #202124, keys #3c4043, function keys a shade darker, pastel-blue Enter)
+                    "#8ab4f8".toColorInt(),
+                    "#202124".toColorInt(),
+                    "#3c4043".toColorInt(),
+                    "#2d2f33".toColorInt(),
+                    "#3c4043".toColorInt(),
+                    "#e8eaed".toColorInt(),
+                    "#99e8eaed".toColorInt(),
                     keyboardBackground = backgroundImage
                 )
                 THEME_HOLO_WHITE -> DefaultColors(

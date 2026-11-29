@@ -42,6 +42,7 @@ class ThothIconStrip(context: Context, attrs: android.util.AttributeSet?) : Line
     private fun iconRes(id: String) = when (id) {
         "tools" -> helium314.keyboard.latin.R.drawable.thoth_ic_tools
         "emoji" -> helium314.keyboard.latin.R.drawable.thoth_ic_emoji
+        "mic" -> helium314.keyboard.latin.R.drawable.thoth_ic_mic
         "snippets" -> helium314.keyboard.latin.R.drawable.thoth_ic_snippets
         "send" -> helium314.keyboard.latin.R.drawable.thoth_ic_send
         "menu" -> helium314.keyboard.latin.R.drawable.thoth_ic_more
@@ -98,4 +99,32 @@ class ThothIconStrip(context: Context, attrs: android.util.AttributeSet?) : Line
     }
 
     fun itemView(id: String): View? = views[id]
+
+    /** v2c: the mic turns red and pulses while dictation is listening. */
+    private fun setListening(on: Boolean) {
+        val mic = views["mic"] as? ImageView ?: return
+        mic.animate().cancel()
+        mic.alpha = 1f
+        if (on) {
+            mic.setColorFilter(0xFFE53935.toInt())
+            mic.animate().alpha(0.35f).setDuration(600).withEndAction(object : Runnable {
+                override fun run() { mic.animate().alpha(if (mic.alpha < 0.6f) 1f else 0.35f).setDuration(600).withEndAction(this) }
+            }).start()
+        } else {
+            mic.clearColorFilter()
+            Settings.getValues().mColors.setColor(mic, ColorType.TOOL_BAR_KEY) // back to the normal icon colour
+        }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        ThothVoice.stateListener = { post { setListening(it) } }
+        setListening(ThothVoice.isListening)
+    }
+
+    override fun onDetachedFromWindow() {
+        views["mic"]?.animate()?.cancel()
+        ThothVoice.stateListener = null
+        super.onDetachedFromWindow()
+    }
 }

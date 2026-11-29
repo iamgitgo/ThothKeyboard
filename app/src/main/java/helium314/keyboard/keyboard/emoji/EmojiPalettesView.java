@@ -258,6 +258,11 @@ public final class EmojiPalettesView extends LinearLayout
         if (initialized) return;
         mEmojiCategory.initialize();
         mTabStrip = (LinearLayout) KeyboardSwitcher.getInstance().getEmojiTabStrip();
+        // Thoth v2c: ABC at the top-left of the header, never under the nav-bar keyboard switcher
+        helium314.keyboard.hermes.ThothPanels.INSTANCE.addBackButton(mTabStrip, () -> {
+            mKeyboardActionListener.onCodeInput(KeyCode.ALPHA, NOT_A_COORDINATE, NOT_A_COORDINATE, false);
+            return kotlin.Unit.INSTANCE;
+        });
         if (Settings.getValues().isSecondaryStripVisible()) {
             for (EmojiCategory.CategoryProperties properties : mEmojiCategory.getShownCategories()) {
                 addTab(mTabStrip, properties.getCategory());

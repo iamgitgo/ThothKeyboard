@@ -7,8 +7,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class ThothLayoutTest {
-    @Test fun stripOrderIsToolsEmojiSnippetsSendAiMenu() {
-        assertEquals(listOf("tools", "emoji", "snippets", "send", "ai", "menu"), ThothLayout.ITEMS.map { it.id })
+    @Test fun stripOrderIsToolsEmojiMicSnippetsSendAiMenu() {
+        assertEquals(listOf("tools", "emoji", "mic", "snippets", "send", "ai", "menu"), ThothLayout.ITEMS.map { it.id })
     }
 
     @Test fun onlyAiIsLabelled() {
@@ -48,6 +48,19 @@ class ThothLayoutTest {
     }
 
     @Test fun overflowHasTheDocumentedEntries() {
-        assertEquals(listOf("Mac clips", "Send to Mac", "Clipboard", "Settings", "Shortcuts"), ThothLayout.OVERFLOW_LABELS)
+        assertEquals(listOf("Ask Isha", "Mac clips", "Send to Mac", "Clipboard", "Settings", "Shortcuts"), ThothLayout.OVERFLOW_LABELS)
+    }
+}
+
+class ThothMicPlacementTest {
+    @Test fun micIsRightAfterEmojiAndHasItsOwnCode() {
+        val ids = ThothLayout.ITEMS.map { it.id }
+        assertEquals(ids.indexOf("emoji") + 1, ids.indexOf("mic"))
+        assertEquals(KeyCode.HERMES_MIC, ThothLayout.ITEMS.first { it.id == "mic" }.code)
+    }
+
+    @Test fun micIsNeverConfusedWithAskIsha() {
+        assertTrue(ThothLayout.ITEMS.none { it.description.contains("Isha", ignoreCase = true) })
+        assertTrue(ThothLayout.OVERFLOW_LABELS.contains("Ask Isha"))
     }
 }

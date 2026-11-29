@@ -1501,6 +1501,9 @@ public class LatinIME extends InputMethodService implements
     // Hooks for hardware keyboard
     @Override
     public boolean onKeyDown(final int keyCode, final KeyEvent keyEvent) {
+        // Thoth v2c: Back closes voice bar / Thoth row / emoji / clipboard panel first
+        if (keyCode == KeyEvent.KEYCODE_BACK && helium314.keyboard.hermes.ThothPanels.INSTANCE.onBackDown(this))
+            return true;
         if (mKeyboardActionListener.onKeyDown(keyCode, keyEvent))
             return true;
         return super.onKeyDown(keyCode, keyEvent);
@@ -1508,6 +1511,8 @@ public class LatinIME extends InputMethodService implements
 
     @Override
     public boolean onKeyUp(final int keyCode, final KeyEvent keyEvent) {
+        if (keyCode == KeyEvent.KEYCODE_BACK && helium314.keyboard.hermes.ThothPanels.INSTANCE.onBackUp(this))
+            return true;
         if (mKeyboardActionListener.onKeyUp(keyCode, keyEvent))
             return true;
         return super.onKeyUp(keyCode, keyEvent);

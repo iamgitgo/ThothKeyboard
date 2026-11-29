@@ -62,9 +62,14 @@ object HermesController {
     private var undoResult: String? = null
 
     fun setAnchor(v: View) { anchor = WeakReference(v) }
+    fun anchorView(): View? = anchor?.get()
+
+    /** True while one of our rows (Tools / Snippets / Send / ...) is open; used by the Back gesture handler. */
+    val isOpen get() = popup != null
 
     /** called when the user switches to another text field / the keyboard is hidden */
     fun onFieldChanged() {
+        ThothVoice.cancel() // v2c: dictation never carries over to another field
         dismiss()
         undoOriginal = null; undoResult = null
         macClips = emptyList(); armed = null
@@ -224,6 +229,7 @@ object HermesController {
                 if (undoOriginal != null) add("Undo") { undo(ime, connection) }
             }
             Page.OVERFLOW -> {
+                add("Ask Isha \u2728", accent = true) { openVoice(view) } // v2c: sparkle name, never confused with the dictation mic
                 add("Mac clips", tool = true) { fetchMacClips(view, ime, connection) }
                 add("Send to Mac", tool = true) { sendToMac(view, ime, connection) }
                 add("Clipboard", tool = true) { sendCode(ime, KeyCode.CLIPBOARD) }
@@ -255,7 +261,7 @@ object HermesController {
             Page.SEND -> {
                 add("\u2715 Close") { dismiss() }
                 HermesMac.Target.entries.forEach { t -> add(t.label, tool = true) { sendTo(view, ime, connection, t) } }
-                add("\uD83C\uDFA4 Voice (Isha)", tool = true) { openVoice(view) }
+                add("Ask Isha \u2728", tool = true) { openVoice(view) } // opens the Isha assistant app; NOT dictation (that is the mic icon)
                 add("Shortcuts \u25B8", tool = true) { go(Page.SHORTCUTS) }
             }
             Page.SHORTCUTS -> {

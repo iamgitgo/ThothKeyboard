@@ -90,7 +90,7 @@ object Defaults {
     @JvmField
     val PREF_KEYBOARD_HEIGHT_SCALE = Array(4) { DEFAULT_SIZE_SCALE }
     @JvmField
-    val PREF_BOTTOM_ROW_SCALE = Array(4) { 1.2f } // Thoth: taller bottom row (bigger space bar + Enter)
+    val PREF_BOTTOM_ROW_SCALE = Array(4) { DEFAULT_SIZE_SCALE } // Thoth v2c: bottom row same height as the letter rows (Gboard)
     @JvmField
     // DEFAULT_SIZE_SCALE for portrait, 0 for landscape (normal and folded)
     val PREF_BOTTOM_PADDING_SCALE = arrayOf(DEFAULT_SIZE_SCALE, 0f, DEFAULT_SIZE_SCALE, 0f)
