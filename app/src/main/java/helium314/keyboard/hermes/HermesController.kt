@@ -45,6 +45,15 @@ object HermesController {
     private var page = Page.MAIN
     private var statusText = ""
 
+    // v2: in-flight request (cancellable), result waiting in the preview bar, preview/undo bar window (memory only, never logged)
+    private class Pending(val sent: String, val out: String, val wasSelection: Boolean, val fromClipboard: Boolean, val mode: HermesMode)
+    private var call: HermesCall? = null
+    private var pending: Pending? = null
+    private var barPopup: PopupWindow? = null
+    private var busyShown = false
+    private var redraw: (() -> Unit)? = null
+    private const val UNDO_BAR_MS = 10_000L
+
     // undo state (memory only)
     private var undoOriginal: String? = null
     private var undoResult: String? = null
@@ -63,8 +72,12 @@ object HermesController {
 
     fun dismiss() {
         main.removeCallbacksAndMessages(null)
+        call?.cancel(); call = null; busy = false; busyShown = false; redraw = null
+        dismissBar(); pending = null
         popup?.dismiss(); popup = null; row = null
     }
+
+    private fun dismissBar() { barPopup?.dismiss(); barPopup = null }
 
     fun onAiKey(ime: LatinIME, connection: RichInputConnection) {
         if (popup != null) { dismiss(); return }
@@ -72,7 +85,7 @@ object HermesController {
         page = Page.MAIN
         armed = null
         profile = AppProfile.forPackage(ime.currentInputEditorInfo?.packageName)
-        if (isBlocked(ime)) { statusText = "AI is off in password / e-mail fields"; showPopup(view, ime, connection, false); return }
+        if (isBlocked(ime)) { statusText = HermesErrors.BLOCKED; showPopup(view, ime, connection, false); return }
         statusText = if (profile == AppProfile.DEFAULT) "Pick a mode \u2014 tap sends this text to Hermes"
                      else "${profile.label} profile \u2014 tap sends this text to Hermes"
         showPopup(view, ime, connection, true)
@@ -124,6 +137,23 @@ object HermesController {
     private fun render(view: View, ime: LatinIME, connection: RichInputConnection, enabled: Boolean) {
         val r = row ?: return
         r.removeAllViews()
+        redraw = { render(view, ime, connection, enabled) }
+        if (busy && call != null) { // v2: spinner + Cancel while a rewrite is running
+            busyShown = true
+            r.addView(android.widget.ProgressBar(view.context).apply {
+                isIndeterminate = true
+                layoutParams = LinearLayout.LayoutParams(dp(view, 26), dp(view, 26)).apply { setMargins(dp(view, 8), 0, dp(view, 8), 0) }
+            })
+            val st = TextView(view.context).apply { text = statusText; setTextColor(0xFFCFD8DC.toInt()); textSize = 14f; setPadding(0, 0, dp(view, 10), 0) }
+            status = st; r.addView(st)
+            r.addView(chip(view, "Cancel").apply {
+                (background as GradientDrawable).setColor(0xFFC62828.toInt())
+                setOnClickListener { cancelRequest() }
+            })
+            modeButtons = emptyList()
+            return
+        }
+        busyShown = false
         val buttons = mutableListOf<TextView>()
         fun add(label: String, accent: Boolean = false, tool: Boolean = false, onTap: () -> Unit) {
             val b = chip(view, label, accent, tool)
@@ -136,7 +166,7 @@ object HermesController {
         }
         if (enabled) when (page) {
             Page.MAIN -> {
-                modes(profile.modes)
+                modes(HermesPins.mainModes(HermesSettings.pinned(view.context), profile))
                 profile.quick.forEach { t -> add(t.label, tool = true) { sendTo(view, ime, connection, t) } }
                 add("More \u25B8") { go(Page.MORE) }
                 add("Tools \u25B8", tool = true) { go(Page.TOOLS) }
@@ -146,7 +176,7 @@ object HermesController {
             }
             Page.MORE -> {
                 add("\u25C2 Back") { go(Page.MAIN) }
-                modes(HermesMode.entries.filter { it.more && it !in profile.modes })
+                modes(HermesPins.moreModes(HermesPins.mainModes(HermesSettings.pinned(view.context), profile)))
                 if (undoOriginal != null) add("Undo") { undo(ime, connection) }
             }
             Page.TOOLS -> {
@@ -220,9 +250,10 @@ object HermesController {
     private fun setBusy(b: Boolean, text: String) {
         busy = b
         statusText = text
+        if (busyShown && !b) { call = null; redraw?.invoke() }
         status?.text = text
-        // status sits at the end of the strip: scroll it into view and toast it so it is never missed
-        scrollRef?.post { scrollRef?.fullScroll(View.FOCUS_RIGHT) }
+        // v2: keep the strip at the left so the pinned modes never scroll away; the toast below carries the message
+        scrollRef?.post { scrollRef?.scrollTo(0, 0) }
         if (!b && text.isNotEmpty()) anchor?.get()?.let { android.widget.Toast.makeText(it.context, text, android.widget.Toast.LENGTH_SHORT).show() }
         modeButtons.forEach { it.isEnabled = !b; it.alpha = if (b) 0.4f else 1f }
     }
@@ -233,7 +264,7 @@ object HermesController {
 
     private fun run(view: View, ime: LatinIME, connection: RichInputConnection, mode: HermesMode) {
         if (busy) return
-        if (isBlocked(ime)) { setBusy(false, "AI is off in password / e-mail fields"); return }
+        if (isBlocked(ime)) { setBusy(false, HermesErrors.BLOCKED); return }
         var read = readText(ime, connection)
         var fromClipboard = false
         if (read == null && mode == HermesMode.REPLY) {
@@ -242,7 +273,7 @@ object HermesController {
         }
         val r = read
         if (r == null) {
-            setBusy(false, if (mode == HermesMode.REPLY) "Copy the message first (or paste it here)" else "Nothing to rewrite \u2014 type something first")
+            setBusy(false, if (mode == HermesMode.REPLY) "Copy the message first (or paste it here)" else HermesErrors.EMPTY)
             return
         }
         val (text, wasSelection, _) = r
@@ -251,46 +282,146 @@ object HermesController {
         val endpoint = HermesSettings.endpoint(ctx)
         val token = HermesSettings.token(ctx)
         if (endpoint.isBlank() || token.isNullOrBlank()) { setBusy(false, "Set endpoint + token in the Thoth Keyboard app"); return }
+        dismissBar(); pending = null
+        val c = HermesCall(); call = c
         setBusy(true, "Asking Hermes\u2026")
+        render(view, ime, connection, true) // spinner + Cancel
         Thread {
-            val result = try { Result.success(HermesClient.rewrite(endpoint, token, text, mode)) }
+            val result = try { Result.success(HermesClient.rewrite(endpoint, token, text, mode, c)) }
             catch (e: HermesException) { Result.failure(e) }
-            main.post { onResult(view, ime, connection, text, wasSelection, fromClipboard, result) }
+            main.post { if (c === call && !c.cancelled) onResult(view, ime, connection, text, wasSelection, fromClipboard, mode, result) }
         }.start()
     }
 
+    /** Cancel button: the socket is aborted; the field was never touched. */
+    private fun cancelRequest() {
+        call?.cancel(); call = null
+        setBusy(false, HermesErrors.CANCELLED)
+    }
+
     private fun onResult(view: View, ime: LatinIME, connection: RichInputConnection, sent: String, wasSelection: Boolean,
-                         fromClipboard: Boolean, result: Result<String>) {
+                         fromClipboard: Boolean, mode: HermesMode, result: Result<String>) {
         if (popup == null) { busy = false; return } // user closed it / switched field: drop silently
         val out = result.getOrNull()
         if (out == null) { setBusy(false, result.exceptionOrNull()?.message ?: "Failed"); return }
-        val ic = ime.currentInputConnection ?: run { setBusy(false, "No input connection"); return }
+        if (HermesSettings.previewBeforeReplace(view.context)) {
+            // v2: hold the result in memory and show it above the keys; the field is untouched until Replace
+            pending = Pending(sent, out, wasSelection, fromClipboard, mode)
+            setBusy(false, "Result ready \u2014 see the bar above")
+            showPreview(view, ime, connection)
+            return
+        }
+        busy = false; call = null
+        if (applyResult(ime, connection, sent, wasSelection, fromClipboard, out)) {
+            render(view, ime, connection, true) // shows the Undo chip
+            setBusy(false, "Done \u2014 Undo available")
+        }
+    }
+
+    /** Writes [out] into the field if it still holds [sent], and arms Undo. Returns true when written (else shows why). */
+    private fun applyResult(ime: LatinIME, connection: RichInputConnection, sent: String, wasSelection: Boolean,
+                            fromClipboard: Boolean, out: String): Boolean {
+        val ic = ime.currentInputConnection ?: run { setBusy(false, "No input connection"); return false }
         if (fromClipboard) {
             // field was empty: just insert the reply
-            if (readText(ime, connection) != null) { setBusy(false, "Text changed meanwhile \u2014 nothing inserted"); return }
+            if (readText(ime, connection) != null) { setBusy(false, "Text changed meanwhile \u2014 nothing inserted"); return false }
             ic.commitText(out, 1)
             undoOriginal = ""; undoResult = out
         } else {
             // make sure the field still holds what we sent
             val now = readText(ime, connection)
-            if (now == null || now.first != sent) { setBusy(false, "Text changed meanwhile \u2014 nothing replaced"); return }
+            if (now == null || now.first != sent) { setBusy(false, "Text changed meanwhile \u2014 nothing replaced"); return false }
             ic.beginBatchEdit()
             if (!wasSelection) ic.deleteSurroundingText(now.third.first, now.third.second)
             ic.commitText(out, 1)
             ic.endBatchEdit()
             undoOriginal = sent; undoResult = out
         }
-        busy = false
-        render(view, ime, connection, true) // shows the Undo chip
-        setBusy(false, "Done \u2014 Undo available")
+        return true
+    }
+
+    // ---------------- v2: preview bar (Replace / Copy / Try again / Dismiss) and the Undo bar after Replace ----------------
+
+    /** Shows [content] in a bar just above the suggestion strip, i.e. above the keys. Replaces any earlier bar. */
+    private fun showBar(view: View, content: View) {
+        dismissBar()
+        val frame = LinearLayout(view.context).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(0xFF1C2B33.toInt())
+            setPadding(dp(view, 10), dp(view, 8), dp(view, 10), dp(view, 8))
+            addView(content)
+        }
+        frame.measure(View.MeasureSpec.makeMeasureSpec(view.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
+        val loc = IntArray(2); view.getLocationInWindow(loc)
+        val pw = PopupWindow(frame, view.width, frame.measuredHeight, false)
+        pw.isClippingEnabled = false
+        pw.showAtLocation(view.rootView, Gravity.NO_GRAVITY, loc[0], loc[1] - frame.measuredHeight)
+        barPopup = pw
+    }
+
+    private fun barButtons(view: View, vararg b: Pair<String, () -> Unit>): LinearLayout = LinearLayout(view.context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        setPadding(0, dp(view, 8), 0, 0)
+        b.forEachIndexed { i, (label, tap) ->
+            addView(chip(view, label, accent = i == 0).apply {
+                setOnClickListener { tap() }
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(view, 3), 0, dp(view, 3), 0) }
+            })
+        }
+    }
+
+    private fun showPreview(view: View, ime: LatinIME, connection: RichInputConnection) {
+        val p = pending ?: return
+        val col = LinearLayout(view.context).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(TextView(view.context).apply {
+            text = p.out; setTextColor(Color.WHITE); textSize = 15f
+            maxLines = 5; ellipsize = android.text.TextUtils.TruncateAt.END
+        })
+        col.addView(barButtons(view,
+            "Replace" to { replacePending(view, ime, connection) },
+            "Copy" to { copyPending(view) },
+            "Try again" to { val m = p.mode; dismissBar(); pending = null; run(view, ime, connection, m) },
+            "Dismiss" to { dismissBar(); pending = null; setBusy(false, "Dismissed \u2014 text untouched") }
+        ))
+        showBar(view, col)
+    }
+
+    private fun copyPending(view: View) {
+        val p = pending ?: return
+        (view.context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)
+            ?.setPrimaryClip(android.content.ClipData.newPlainText("Thoth", p.out))
+        setBusy(false, "Copied")
+    }
+
+    private fun replacePending(view: View, ime: LatinIME, connection: RichInputConnection) {
+        val p = pending ?: return
+        dismissBar()
+        if (!applyResult(ime, connection, p.sent, p.wasSelection, p.fromClipboard, p.out)) { pending = null; return }
+        pending = null
+        render(view, ime, connection, true) // Undo chip on the strip as well
+        setBusy(false, "Replaced \u2014 Undo available")
+        showUndoBar(view, ime, connection)
+    }
+
+    /** Clear Undo bar after Replace: stays at least 10 s (the strip's Undo chip stays until the field changes). */
+    private fun showUndoBar(view: View, ime: LatinIME, connection: RichInputConnection) {
+        val col = LinearLayout(view.context).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(TextView(view.context).apply { text = "Replaced \u2713"; setTextColor(Color.WHITE); textSize = 15f })
+        col.addView(barButtons(view,
+            "Undo \u21B6" to { undo(ime, connection); dismissBar() },
+            "Keep" to { dismissBar() }
+        ))
+        showBar(view, col)
+        main.postDelayed({ dismissBar() }, UNDO_BAR_MS)
     }
 
     private fun undo(ime: LatinIME, connection: RichInputConnection) {
         val orig = undoOriginal ?: return
         val res = undoResult ?: return
         connection.finishComposingText()
-        val tail = connection.getTextBeforeCursor(res.length, 0)?.toString()
         val ic = ime.currentInputConnection
+        // ask the app itself (not RichInputConnection's cache, which our direct commitText does not update)
+        val tail = ic?.getTextBeforeCursor(res.length, 0)?.toString()
         if (ic == null || tail != res) { setBusy(false, "Can't undo (cursor moved)"); return }
         ic.beginBatchEdit()
         ic.deleteSurroundingText(res.length, 0)

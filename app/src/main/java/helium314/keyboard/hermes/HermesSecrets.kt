@@ -29,6 +29,14 @@ object HermesSettings {
         HermesMode.entries.firstOrNull { it.name == prefs(c).getString(KEY_MODE, null) } ?: HermesMode.FIX
     fun setDefaultMode(c: Context, m: HermesMode) = prefs(c).edit { putString(KEY_MODE, m.name) }
 
+    /** 'Preview before replacing' (default on). Off = rewrite replaces the text at once, as before. */
+    fun previewBeforeReplace(c: Context) = prefs(c).getBoolean("preview_before_replace", true)
+    fun setPreviewBeforeReplace(c: Context, on: Boolean) = prefs(c).edit { putBoolean("preview_before_replace", on) }
+
+    /** The 3 modes pinned on the main strip. */
+    fun pinned(c: Context): List<HermesMode> = HermesPins.parse(prefs(c).getString("pinned_modes", null))
+    fun setPinned(c: Context, modes: List<HermesMode>) = prefs(c).edit { putString("pinned_modes", HermesPins.serialize(HermesPins.parse(HermesPins.serialize(modes)))) }
+
     fun hasToken(c: Context) = prefs(c).contains(KEY_TOKEN)
 
     fun setToken(c: Context, token: String) {

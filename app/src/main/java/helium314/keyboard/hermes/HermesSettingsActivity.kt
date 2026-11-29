@@ -16,7 +16,9 @@ import android.widget.TextView
 /** Plain settings page: endpoint URL, token (stored encrypted in Android Keystore), default mode, test button. */
 class HermesSettingsActivity : Activity() {
     private lateinit var status: TextView
-    private lateinit var setupStatus: TextView
+    private lateinit var step1: TextView
+    private lateinit var step2: TextView
+    private lateinit var step3: TextView
 
     override fun onResume() {
         super.onResume()
@@ -24,8 +26,13 @@ class HermesSettingsActivity : Activity() {
         val enabled = imm.enabledInputMethodList.any { it.packageName == packageName }
         val cur = android.provider.Settings.Secure.getString(contentResolver, android.provider.Settings.Secure.DEFAULT_INPUT_METHOD) ?: ""
         val active = cur.startsWith("$packageName/")
-        setupStatus.text = (if (enabled) "\u2714 Enabled" else "\u2716 Not enabled yet") + "\n" +
-            (if (active) "\u2714 Active keyboard" else "\u2716 Not the active keyboard")
+        fun tick(tv: TextView, done: Boolean, title: String) {
+            tv.text = (if (done) "\u2714  " else "\u25CB  ") + title
+            tv.setTextColor(if (done) 0xFF2E7D32.toInt() else 0xFF757575.toInt())
+        }
+        tick(step1, enabled, "Step 1 \u2014 Enable Thoth Keyboard")
+        tick(step2, active, "Step 2 \u2014 Switch to Thoth Keyboard")
+        tick(step3, HermesSettings.endpoint(this).isNotBlank() && HermesSettings.hasToken(this), "Step 3 \u2014 Connect to Hermes")
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -36,28 +43,29 @@ class HermesSettingsActivity : Activity() {
 
         col.addView(TextView(this).apply { text = "Thoth Keyboard"; textSize = 24f })
         col.addView(TextView(this).apply {
-            text = "Tap the sparkle AI key at the RIGHT end of the suggestion strip (above the letters) to rewrite text. Nothing is sent unless you tap a mode. " +
-                "Disabled in password and e-mail fields. No text is logged."
+            text = "Your keyboard with a built-in AI helper. Rewrites text only when you tap a mode, never in password or e-mail fields, and logs nothing."
             setPadding(0, 8, 0, 0)
         })
 
-        // ---- first-run setup: steps with live status ----
-        col.addView(label("Setup (3 steps)").apply { textSize = 18f })
-        setupStatus = TextView(this).apply { textSize = 15f; setPadding(0, 4, 0, 8) }
-        col.addView(setupStatus)
+        // ---- first-run setup: 3 steps, green tick when done (updated in onResume) ----
+        col.addView(label("Get started in 3 steps").apply { textSize = 18f })
+        fun stepTitle() = TextView(this).apply { textSize = 16f; typeface = android.graphics.Typeface.DEFAULT_BOLD; setPadding(0, pad / 2, 0, 0) }
+        fun stepHelp(t: String) = TextView(this).apply { text = t; textSize = 14f; setPadding(pad + 8, 0, 0, 4) }
+        step1 = stepTitle(); col.addView(step1)
+        col.addView(stepHelp("Turn Thoth Keyboard on in the keyboard list."))
         col.addView(Button(this).apply {
-            text = "1. Enable Thoth Keyboard"
+            text = "Open keyboard list"
             setOnClickListener { startActivity(android.content.Intent(android.provider.Settings.ACTION_INPUT_METHOD_SETTINGS)) }
         })
+        step2 = stepTitle(); col.addView(step2)
+        col.addView(stepHelp("Pick Thoth Keyboard as the keyboard you type with."))
         col.addView(Button(this).apply {
-            text = "2. Switch to Thoth Keyboard"
+            text = "Choose keyboard"
             setOnClickListener { (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).showInputMethodPicker() }
         })
-        col.addView(TextView(this).apply {
-            text = "3. Open any text field. The sparkle AI key sits at the right end of the suggestion strip (right side, not left); tap it for Fix / Shorter / Hinglish / EN\u2194HI, plus Send, Tools and Mac pages. " +
-                "Then fill the endpoint + token below once."
-            setPadding(0, 8, 0, 0)
-        })
+        step3 = stepTitle(); col.addView(step3)
+        col.addView(stepHelp("Enter your Hermes address and token once, below, then tap Save + test connection. " +
+            "After that, tap the sparkle key at the right end of the strip above the letters to Fix, shorten or translate what you wrote."))
         val tryField = EditText(this).apply { hint = "Try the keyboard here"; setSingleLine() }
         col.addView(tryField)
 
@@ -85,6 +93,19 @@ class HermesSettingsActivity : Activity() {
         }
         col.addView(spinner)
 
+        col.addView(label("Pinned modes \u2014 always on the main strip (the rest live under More)"))
+        val pinSpinners = HermesSettings.pinned(this).map { cur ->
+            Spinner(this).apply {
+                adapter = ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item, modes.map { it.label })
+                setSelection(modes.indexOf(cur))
+            }.also { col.addView(it) }
+        }
+        val preview = android.widget.CheckBox(this).apply {
+            text = "Preview before replacing (show the result in a bar first)"
+            isChecked = HermesSettings.previewBeforeReplace(context)
+        }
+        col.addView(preview)
+
         col.addView(label("Snippets \u2014 one per line: name | text. Blanks: {name} (tap Next blank on the keyboard)"))
         val snippets = EditText(this).apply {
             setText(HermesSnippets.raw(context))
@@ -111,6 +132,9 @@ class HermesSettingsActivity : Activity() {
             if (token.text.isNotBlank()) { HermesSettings.setToken(this, token.text.toString()); token.setText("") }
             HermesSettings.setDefaultMode(this, modes[spinner.selectedItemPosition])
             HermesSnippets.save(this, snippets.text.toString())
+            HermesSettings.setPreviewBeforeReplace(this, preview.isChecked)
+            HermesSettings.setPinned(this, pinSpinners.map { modes[it.selectedItemPosition] })
+            onResume()
         }
         col.addView(Button(this).apply {
             text = "Save"

@@ -26,17 +26,31 @@ enum class HermesMode(val wire: String, val label: String, val more: Boolean = f
 
 class HermesException(message: String) : Exception(message)
 
+/** Handle for one in-flight request: [cancel] really aborts the socket (closed on a helper thread, never the UI thread). */
+class HermesCall {
+    @Volatile var cancelled = false; private set
+    @Volatile internal var conn: HttpURLConnection? = null
+    fun cancel() {
+        cancelled = true
+        val c = conn
+        if (c != null) Thread { try { c.disconnect() } catch (_: Exception) {} }.start()
+    }
+}
+
 object HermesClient {
     const val TIMEOUT_MS = 30_000
+    private const val CONNECT_TIMEOUT_MS = 8_000
 
-    /** Blocking call: run OFF the main thread. Never logs text. */
-    fun rewrite(endpoint: String, token: String, text: String, mode: HermesMode): String {
+    /** Blocking call: run OFF the main thread. Never logs text. Throws [HermesException] ("Cancelled" if [call] was cancelled). */
+    fun rewrite(endpoint: String, token: String, text: String, mode: HermesMode, call: HermesCall? = null): String {
         if (endpoint.isBlank() || token.isBlank()) throw HermesException("Set endpoint + token in the Thoth Keyboard app")
         val conn = try {
             URL("$endpoint/v1/rewrite").openConnection() as HttpURLConnection
         } catch (_: Exception) { throw HermesException("Bad endpoint URL") }
         try {
-            conn.connectTimeout = TIMEOUT_MS
+            call?.conn = conn
+            if (call?.cancelled == true) throw HermesException(HermesErrors.CANCELLED)
+            conn.connectTimeout = CONNECT_TIMEOUT_MS
             conn.readTimeout = TIMEOUT_MS
             conn.requestMethod = "POST"
             conn.doOutput = true
@@ -45,15 +59,14 @@ object HermesClient {
             val body = JSONObject().put("text", text).put("mode", mode.wire).toString().toByteArray()
             conn.outputStream.use { it.write(body) }
             val code = conn.responseCode
-            if (code == 401) throw HermesException("Token rejected")
-            if (code == 413) throw HermesException("Text too long")
-            if (code != 200) throw HermesException("Server error $code")
+            if (code != 200) throw HermesException(HermesErrors.fromHttp(code))
             val res = conn.inputStream.bufferedReader().use { it.readText() }
             return JSONObject(res).optString("result").ifBlank { throw HermesException("Empty reply") }
         } catch (e: HermesException) { throw e
-        } catch (_: java.net.SocketTimeoutException) { throw HermesException("Timed out (30s)")
-        } catch (_: java.io.IOException) { throw HermesException("Can't reach Hermes (offline / Tailscale off?)")
-        } catch (_: Exception) { throw HermesException("Failed") }
+        } catch (e: Exception) {
+            if (call?.cancelled == true) throw HermesException(HermesErrors.CANCELLED)
+            throw HermesException(HermesErrors.fromException(e))
+        }
         finally { conn.disconnect() }
     }
 
