@@ -85,6 +85,7 @@ object ThothNavGuard {
         if (guarded.put(panel, true) != null) return
         panel.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ -> v.post { adjust(v) } }
         panel.post { adjust(panel) }
+        panel.postDelayed({ adjust(panel) }, 400)
     }
 
     /** Extra bottom padding needed for a panel whose bottom is [panelBottom] with [navTop] as the nav bar top; pure maths for tests. */
@@ -92,18 +93,23 @@ object ThothNavGuard {
         maxOf(0, currentPadding + (panelBottom - navTop))
 
     private fun adjust(v: android.view.View) {
-        if (!v.isShown || v.height == 0) return
+        if (!v.isShown) return
+        // v2e: FIXED, idempotent padding (a measured one fed back into wrap_content and grew without bound).
+        // When the IME window reaches the very bottom of the screen (Samsung draws its switcher icon there),
+        // keep CLEAR_DP free minus whatever the system already reports as navigation inset. Otherwise 0.
+        val root = v.rootView
         val wi = androidx.core.view.ViewCompat.getRootWindowInsets(v)
-        var nav = wi?.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0
-        // Samsung's IME window can report 0 here while still drawing its switcher icon: fall back to the system nav bar height.
-        if (nav == 0) {
-            val r = v.resources
-            val id = r.getIdentifier("navigation_bar_height", "dimen", "android")
-            nav = if (id > 0) r.getDimensionPixelSize(id) else (48 * r.displayMetrics.density).toInt()
-        }
-        val loc = IntArray(2); v.getLocationOnScreen(loc)
-        val navTop = v.resources.displayMetrics.heightPixels - nav
-        val want = neededPadding(v.paddingBottom, loc[1] + v.height, navTop)
-        if (want != v.paddingBottom) v.setPadding(v.paddingLeft, v.paddingTop, v.paddingRight, want)
+        val nav = wi?.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0
+        val rl = IntArray(2); root.getLocationOnScreen(rl)
+        val dm = v.resources.displayMetrics
+        val want = wantedPadding(rl[1] + root.height, dm.heightPixels, nav, (CLEAR_DP * dm.density).toInt())
+        // Container padding does not move the bottom row (the panel measures itself to a fixed height), so lift the row itself.
+        val row = v.findViewById<android.view.View>(helium314.keyboard.latin.R.id.bottom_row_keyboard)
+        row?.translationY = -want.toFloat()
     }
+
+    private const val CLEAR_DP = 40
+
+    fun wantedPadding(windowBottomOnScreen: Int, displayHeight: Int, navInset: Int, clearPx: Int): Int =
+        if (windowBottomOnScreen >= displayHeight - 2) maxOf(0, clearPx - navInset) else 0
 }
