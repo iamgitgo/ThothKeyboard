@@ -116,3 +116,8 @@ APK `ThothKeyboard-buildD-debug.apk` (same debug key as v2a-v2d, `adb install -r
 - **My rewrite modes** (Thoth app > Settings): name (24 chars) + instruction (500 chars), add / edit / delete / up-down / Pin, up to 20. Custom modes show as chips on the AI row and in More, next to the built-ins; the three pinned slots can be any built-in or custom mode. Stored only on the phone. Server: `POST /v1/rewrite {"text","mode":"custom","custom_instruction"}`; empty instruction = 400, no token = 401; the instruction is fenced as untrusted style guidance and the model gets no tools.
 - **Language key** = long-press the space bar (English <-> Hinglish). **Privacy panel** and **offline switch** = Thoth app > Network privacy + offline switch; AI pill reads "AI off" when on. Details in the two sections above.
 - Tests: 73 Kotlin tests in `hermes.*` (JDK 21, all pass) + `api/test_keyboard_api.py` (11) + `api/test_mac_routes.py` (8). Run Gradle in a scratch copy with the upstream `InputTest.kt` removed (it does not compile on HeliBoard head).
+
+## v2e (11-29) S26 verification
+- Emoji/clipboard bottom row: v2d padding did nothing (panel measures itself to a fixed height). v2e lifts `bottom_row_keyboard` by 40dp (minus nav inset) when the IME window reaches the screen bottom. Verified dark + light on S26: ABC, Back, Tools/Snippets/Send strips close on Back.
+- Mic: RECORD_AUDIO prompt works, Listening bar + system mic indicator show, Google recognizer starts (approach a). Password field: "Voice typing is off in password fields". Spoken-text insertion still needs a human voice test (nobody could speak to the phone).
+- Screenshots: shots/d/. APK: ThothKeyboard-v2e-debug.apk.
