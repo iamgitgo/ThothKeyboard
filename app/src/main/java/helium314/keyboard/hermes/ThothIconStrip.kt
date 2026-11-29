@@ -21,6 +21,12 @@ import helium314.keyboard.latin.settings.Settings
 class ThothIconStrip(context: Context, attrs: android.util.AttributeSet?) : LinearLayout(context, attrs) {
     var onCode: ((Int) -> Unit)? = null
     private val views = HashMap<String, View>()
+    // AI pill parts, kept so the kill switch can repaint it in place (same size, no layout change)
+    private var aiText: TextView? = null
+    private var aiIcon: ImageView? = null
+    private var aiBackground: GradientDrawable? = null
+    private var aiAccent = 0
+    private var aiOnAccent = 0
 
     init {
         orientation = HORIZONTAL
@@ -63,20 +69,23 @@ class ThothIconStrip(context: Context, attrs: android.util.AttributeSet?) : Line
     private fun aiButton(item: ThothLayout.StripItem, colors: helium314.keyboard.latin.common.Colors): View {
         val accent = colors.get(ColorType.ACTION_KEY_BACKGROUND)
         val onAccent = colors.get(ColorType.ACTION_KEY_ICON)
+        aiAccent = accent; aiOnAccent = onAccent
+        val pillBg = GradientDrawable().apply { cornerRadius = dp(18).toFloat(); setColor(accent) }
         val pill = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER
-            background = GradientDrawable().apply { cornerRadius = dp(18).toFloat(); setColor(accent) }
+            background = pillBg
             setPadding(dp(12), 0, dp(14), 0)
             addView(ImageView(context).apply {
                 setImageResource(iconRes(item.id)); setColorFilter(onAccent)
                 layoutParams = LayoutParams(dp(16), dp(16)).apply { marginEnd = dp(5) }
-            })
+            }.also { aiIcon = it })
             addView(TextView(context).apply {
                 text = item.label; setTextColor(onAccent); textSize = 15f
                 typeface = android.graphics.Typeface.DEFAULT_BOLD
-            })
+            }.also { aiText = it })
         }
+        aiBackground = pillBg
         // wrapper keeps the pill 36dp tall inside the 44dp row and gives it a bit more width than the icons
         return LinearLayout(context).apply {
             gravity = Gravity.CENTER
@@ -100,6 +109,16 @@ class ThothIconStrip(context: Context, attrs: android.util.AttributeSet?) : Line
 
     fun itemView(id: String): View? = views[id]
 
+    /** Kill switch state on the AI key: grey pill reading "AI off" + a slash-style dim icon while offline. */
+    fun setOffline(offline: Boolean) {
+        aiText?.text = ThothPrivacy.aiLabel(offline)
+        aiBackground?.setColor(if (offline) OFFLINE_GREY else aiAccent)
+        aiText?.setTextColor(if (offline) OFFLINE_TEXT else aiOnAccent)
+        aiIcon?.setColorFilter(if (offline) OFFLINE_TEXT else aiOnAccent)
+        aiIcon?.alpha = if (offline) 0.6f else 1f
+        views["ai"]?.contentDescription = ThothPrivacy.aiDescription(offline)
+    }
+
     /** v2c: the mic turns red and pulses while dictation is listening. */
     private fun setListening(on: Boolean) {
         val mic = views["mic"] as? ImageView ?: return
@@ -120,11 +139,20 @@ class ThothIconStrip(context: Context, attrs: android.util.AttributeSet?) : Line
         super.onAttachedToWindow()
         ThothVoice.stateListener = { post { setListening(it) } }
         setListening(ThothVoice.isListening)
+        ThothPrivacy.attach(context)
+        ThothPrivacy.stateListener = { post { setOffline(ThothPrivacy.isOffline()) } }
+        setOffline(ThothPrivacy.isOffline())
+    }
+
+    private companion object {
+        const val OFFLINE_GREY = 0xFF5F6368.toInt()
+        const val OFFLINE_TEXT = 0xFFE8EAED.toInt()
     }
 
     override fun onDetachedFromWindow() {
         views["mic"]?.animate()?.cancel()
         ThothVoice.stateListener = null
+        ThothPrivacy.stateListener = null
         super.onDetachedFromWindow()
     }
 }

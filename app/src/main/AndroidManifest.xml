@@ -69,6 +69,11 @@ SPDX-License-Identifier: Apache-2.0 AND GPL-3.0-only
             </intent-filter>
         </activity>
 
+        <activity android:name="helium314.keyboard.hermes.ThothPrivacyActivity"
+                android:label="Network privacy"
+                android:theme="@android:style/Theme.DeviceDefault.DayNight"
+                android:exported="false" />
+
         <activity android:name="helium314.keyboard.hermes.ThothMicPermissionActivity"
                 android:label="Thoth Keyboard"
                 android:theme="@android:style/Theme.Translucent.NoTitleBar"

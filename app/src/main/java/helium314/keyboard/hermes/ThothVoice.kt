@@ -45,6 +45,7 @@ object ThothVoice {
     private var imeRef: LatinIME? = null
     private var connRef: RichInputConnection? = null
     private var stopping = false
+    private var voiceCall: ThothPrivacy.Call? = null
 
     /** Strip icon listens here to turn red / pulse. Set by [ThothIconStrip]. */
     var stateListener: ((Boolean) -> Unit)? = null
@@ -79,6 +80,8 @@ object ThothVoice {
         if (info == null || ThothVoiceLogic.isPasswordField(info.inputType)) {
             toast(ime, "Voice typing is off in password fields"); return
         }
+        ThothPrivacy.attach(ime)
+        if (ThothPrivacy.isOffline()) { toast(ime, ThothPrivacy.OFFLINE_MESSAGE); return } // kill switch: no mic, no recogniser, no voice-keyboard fallback
         if (Build.VERSION.SDK_INT >= 23 && ime.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             // first run: a clear explanation screen, then Android's own permission dialog
             val i = Intent(ime, ThothMicPermissionActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -92,6 +95,9 @@ object ThothVoice {
                 helium314.keyboard.latin.common.Constants.SUGGESTION_STRIP_COORDINATE, false)
             return
         }
+        val pc = try { ThothPrivacy.begin(ThothPrivacy.Feature.VOICE) } catch (e: HermesException) { toast(ime, e.message ?: ThothPrivacy.OFFLINE_MESSAGE); return }
+        pc.abortWith { main.post { cancel() } } // kill switch while listening: recogniser cancelled, nothing typed
+        voiceCall = pc
         imeRef = ime; connRef = connection; stopping = false
         val lang = language(ime)
         val r = SpeechRecognizer.createSpeechRecognizer(ime)
@@ -131,6 +137,7 @@ object ThothVoice {
         try { recognizer?.cancel() } catch (_: Exception) {}
         try { recognizer?.destroy() } catch (_: Exception) {}
         recognizer = null; stopping = false
+        voiceCall?.end(); voiceCall = null
         bar?.dismiss(); bar = null; partialView = null; titleView = null
         stateListener?.invoke(false)
     }
@@ -154,6 +161,7 @@ object ThothVoice {
             val text = ThothVoiceLogic.best(results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION))
             finish()
             if (ime == null || conn == null || text == null) return
+            if (ThothPrivacy.isOffline()) return // kill switch went on: drop the result
             // never type into a password field even if focus moved while listening
             val info = ime.currentInputEditorInfo
             if (info == null || ThothVoiceLogic.isPasswordField(info.inputType)) return

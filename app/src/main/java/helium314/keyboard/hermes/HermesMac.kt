@@ -22,10 +22,12 @@ object HermesMac {
         NEST_HUB("nest_hub", "Nest Hub"),
     }
 
-    private fun call(endpoint: String, token: String, method: String, path: String, body: JSONObject?, timeoutMs: Int = 30_000): String {
+    private fun call(feature: ThothPrivacy.Feature, endpoint: String, token: String, method: String, path: String, body: JSONObject?, timeoutMs: Int = 30_000): String {
         if (endpoint.isBlank() || token.isBlank()) throw HermesException("Set endpoint + token in the Thoth Keyboard app")
-        val conn = try { URL("$endpoint$path").openConnection() as HttpURLConnection } catch (_: Exception) { throw HermesException("Bad endpoint URL") }
+        val priv = ThothPrivacy.begin(feature) // kill switch gate + today's count (no text)
+        val conn = try { URL("$endpoint$path").openConnection() as HttpURLConnection } catch (_: Exception) { priv.end(); throw HermesException("Bad endpoint URL") }
         try {
+            priv.abortWith { Thread { try { conn.disconnect() } catch (_: Exception) {} }.start() }
             conn.connectTimeout = timeoutMs
             conn.readTimeout = timeoutMs
             conn.requestMethod = method
@@ -36,31 +38,37 @@ object HermesMac {
                 conn.outputStream.use { it.write(body.toString().toByteArray()) }
             }
             val code = conn.responseCode
+            priv.ensureOnline()
             if (code == 401) throw HermesException("Token rejected")
             if (code == 400) throw HermesException("Nothing to send")
             if (code != 200) throw HermesException("Failed (server $code)")
-            return conn.inputStream.bufferedReader().use { it.readText() }
+            return conn.inputStream.bufferedReader().use { it.readText() }.also { priv.ensureOnline() }
         } catch (e: HermesException) { throw e
-        } catch (_: java.net.SocketTimeoutException) { throw HermesException("Timed out")
-        } catch (_: java.io.IOException) { throw HermesException("Can't reach Hermes (offline / Tailscale off?)")
-        } catch (_: Exception) { throw HermesException("Failed") }
-        finally { conn.disconnect() }
+        } catch (e: Exception) {
+            if (ThothPrivacy.isOffline()) throw HermesException(ThothPrivacy.OFFLINE_MESSAGE)
+            when (e) {
+                is java.net.SocketTimeoutException -> throw HermesException("Timed out")
+                is java.io.IOException -> throw HermesException("Can't reach Hermes (offline / Tailscale off?)")
+                else -> throw HermesException("Failed")
+            }
+        }
+        finally { priv.end(); conn.disconnect() }
     }
 
     fun send(endpoint: String, token: String, target: Target, text: String): String =
-        JSONObject(call(endpoint, token, "POST", "/v1/send", JSONObject().put("target", target.wire).put("text", text)))
+        JSONObject(call(ThothPrivacy.Feature.SEND, endpoint, token, "POST", "/v1/send", JSONObject().put("target", target.wire).put("text", text)))
             .optString("result").ifBlank { "Sent" }
 
     fun action(endpoint: String, token: String, s: Shortcut): String =
-        JSONObject(call(endpoint, token, "POST", "/v1/action", JSONObject().put("name", s.wire), 70_000))
+        JSONObject(call(ThothPrivacy.Feature.SEND, endpoint, token, "POST", "/v1/action", JSONObject().put("name", s.wire), 70_000))
             .optString("result").ifBlank { "Done" }
 
     fun sendToMac(endpoint: String, token: String, text: String): String =
-        JSONObject(call(endpoint, token, "POST", "/v1/clip", JSONObject().put("text", text)))
+        JSONObject(call(ThothPrivacy.Feature.MAC_CLIPS, endpoint, token, "POST", "/v1/clip", JSONObject().put("text", text)))
             .optString("result").ifBlank { "Sent to Mac" }
 
     fun macClips(endpoint: String, token: String): List<String> {
-        val arr = JSONObject(call(endpoint, token, "GET", "/v1/clip", null)).optJSONArray("items") ?: return emptyList()
+        val arr = JSONObject(call(ThothPrivacy.Feature.MAC_CLIPS, endpoint, token, "GET", "/v1/clip", null)).optJSONArray("items") ?: return emptyList()
         return (0 until arr.length()).map { arr.getString(it) }
     }
 }

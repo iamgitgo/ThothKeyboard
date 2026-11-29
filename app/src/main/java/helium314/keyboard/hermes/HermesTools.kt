@@ -96,19 +96,26 @@ object HermesTools {
     /** Blocking, OFF main thread. Rates come from the Hermes route (it caches a public rates feed). */
     fun convert(endpoint: String, token: String, amount: Double, from: String, to: String): Double {
         if (endpoint.isBlank() || token.isBlank()) throw HermesException("Set endpoint + token in the Thoth Keyboard app")
-        val conn = URL("$endpoint/v1/fx?base=$from").openConnection() as HttpURLConnection
+        val priv = ThothPrivacy.begin(ThothPrivacy.Feature.RATES) // kill switch gate + today's count
+        val conn = try { URL("$endpoint/v1/fx?base=$from").openConnection() as HttpURLConnection } catch (_: Exception) { priv.end(); throw HermesException("Bad endpoint URL") }
         try {
+            priv.abortWith { Thread { try { conn.disconnect() } catch (_: Exception) {} }.start() }
             conn.connectTimeout = 10_000; conn.readTimeout = 10_000
             conn.setRequestProperty("Authorization", "Bearer $token")
-            if (conn.responseCode == 401) throw HermesException("Token rejected")
-            if (conn.responseCode != 200) throw HermesException("Rates unavailable (${conn.responseCode})")
-            val rates = JSONObject(conn.inputStream.bufferedReader().use { it.readText() }).getJSONObject("rates")
+            val code = conn.responseCode
+            priv.ensureOnline()
+            if (code == 401) throw HermesException("Token rejected")
+            if (code != 200) throw HermesException("Rates unavailable ($code)")
+            val rates = JSONObject(conn.inputStream.bufferedReader().use { it.readText() }.also { priv.ensureOnline() }).getJSONObject("rates")
             if (!rates.has(to)) throw HermesException("Unknown currency $to")
             return amount * rates.getDouble(to)
         } catch (e: HermesException) { throw e
-        } catch (_: java.io.IOException) { throw HermesException("Can't reach Hermes for rates")
-        } catch (_: Exception) { throw HermesException("Rates failed") }
-        finally { conn.disconnect() }
+        } catch (e: Exception) {
+            if (ThothPrivacy.isOffline()) throw HermesException(ThothPrivacy.OFFLINE_MESSAGE)
+            if (e is java.io.IOException) throw HermesException("Can't reach Hermes for rates")
+            throw HermesException("Rates failed")
+        }
+        finally { priv.end(); conn.disconnect() }
     }
 }
 
