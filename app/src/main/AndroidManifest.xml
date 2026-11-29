@@ -74,6 +74,19 @@ SPDX-License-Identifier: Apache-2.0 AND GPL-3.0-only
                 android:theme="@android:style/Theme.DeviceDefault.DayNight"
                 android:exported="false" />
 
+        <!-- Thoth S: selection-menu entry "Translate with Thoth" in other apps. Read-only (no result is returned), shows a bottom sheet. -->
+        <activity android:name="helium314.keyboard.hermes.ThothTranslateActivity"
+                android:label="Translate with Thoth"
+                android:theme="@android:style/Theme.Translucent.NoTitleBar"
+                android:excludeFromRecents="true"
+                android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
         <activity android:name="helium314.keyboard.hermes.ThothMicPermissionActivity"
                 android:label="Thoth Keyboard"
                 android:theme="@android:style/Theme.Translucent.NoTitleBar"

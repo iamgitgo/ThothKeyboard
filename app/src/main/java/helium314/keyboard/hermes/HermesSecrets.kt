@@ -48,6 +48,15 @@ object HermesSettings {
         prefs(c).edit { putString("pinned_modes", HermesPins.serializeRefs(HermesPins.parseRefs(HermesPins.serializeRefs(refs), customs))) }
     }
 
+    /** Thoth S: apps (package names only, never content) where the AI key opens the Spanish preview. Device-only. */
+    fun spanishModeOn(c: Context, pkg: String?): Boolean = ThothTranslate.isOn(prefs(c).getString("spanish_apps", null), pkg)
+    /** Flips Spanish mode for [pkg]; returns the new state. */
+    fun toggleSpanishMode(c: Context, pkg: String?): Boolean {
+        val next = ThothTranslate.toggle(prefs(c).getString("spanish_apps", null), pkg)
+        prefs(c).edit { putString("spanish_apps", next) }
+        return ThothTranslate.isOn(next, pkg)
+    }
+
     fun hasToken(c: Context) = prefs(c).contains(KEY_TOKEN)
 
     fun setToken(c: Context, token: String) {

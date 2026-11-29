@@ -12,6 +12,8 @@ enum class HermesMode(val wire: String, val label: String, val more: Boolean = f
     SHORTER("shorter", "Shorter"),
     HINGLISH("hinglish", "Hinglish"),
     TRANSLATE("translate", "EN\u2194HI"),
+    TRANSLATE_ES("translate_es", "ES", true),        // Thoth S: English -> friendly business Spanish (+ back-translation)
+    TRANSLATE_EN("translate_en", "ES\u2192EN", true), // Spanish -> English
     POLITE("polite", "Polite", true),
     FIRM("firm", "Firm", true),
     CASUAL("casual", "Casual", true),

@@ -49,7 +49,9 @@ object HermesController {
     private var statusText = ""
 
     // v2: in-flight request (cancellable), result waiting in the preview bar, preview/undo bar window (memory only, never logged)
-    private class Pending(val sent: String, val out: String, val wasSelection: Boolean, val fromClipboard: Boolean, val mode: ModeRef)
+    // Thoth S: [back] = English back-translation under a Spanish preview; [copied] = "Translate copied text" (read-only: no Replace)
+    private class Pending(val sent: String, val out: String, val wasSelection: Boolean, val fromClipboard: Boolean, val mode: ModeRef,
+                          val back: String? = null, val copied: Boolean = false)
     private var call: HermesCall? = null
     private var pending: Pending? = null
     private var barPopup: PopupWindow? = null
@@ -125,6 +127,10 @@ object HermesController {
             else -> "${profile.label} profile \u2014 tap sends this text to Hermes"
         }
         showPopup(view, ime, connection, true)
+        // Thoth S: per-app Spanish mode. The tap on the AI key IS the user's tap: it opens the ES preview at once.
+        // Only the package name decides this; nothing on screen is read and nothing is sent without Replace/Copy.
+        if (start == Page.MAIN && HermesSettings.spanishModeOn(view.context, ime.currentInputEditorInfo?.packageName))
+            run(view, ime, connection, ModeRef.Builtin(HermesMode.TRANSLATE_ES))
     }
 
     /** Where a Back chip goes from [p]; null = close the row. */
@@ -235,11 +241,15 @@ object HermesController {
             Page.MAIN -> {
                 // v2b: AI row = pinned modes first, More after. Tools / Send / Mac / per-app extras live in the icon strip + ... menu.
                 modes(HermesPins.mainRefs(HermesSettings.pinnedRefs(view.context), profile))
+                // Thoth S: ES = translate what is typed into friendly business Spanish (preview + English back-translation)
+                add("ES", accent = spanishOn(view, ime)) { run(view, ime, connection, ModeRef.Builtin(HermesMode.TRANSLATE_ES)) }
                 add("More \u25B8") { go(Page.MORE) }
                 if (undoOriginal != null) add("Undo") { undo(ime, connection) }
             }
             Page.OVERFLOW -> {
                 add("Ask Isha \u2728", accent = true) { openVoice(view) } // v2c: sparkle name, never confused with the dictation mic
+                add("Translate copied", tool = true) { translateCopied(view, ime, connection) }
+                add(spanishToggleLabel(view, ime), accent = spanishOn(view, ime)) { toggleSpanish(view, ime, connection) }
                 add("Mac clips", tool = true) { fetchMacClips(view, ime, connection) }
                 add("Send to Mac", tool = true) { sendToMac(view, ime, connection) }
                 add("Clipboard", tool = true) { sendCode(ime, KeyCode.CLIPBOARD) }
@@ -250,6 +260,8 @@ object HermesController {
             }
             Page.MORE -> {
                 add("\u25C2 Back") { go(backTarget(Page.MORE) ?: Page.MAIN) }
+                add("Translate copied", tool = true) { translateCopied(view, ime, connection) }
+                add(spanishToggleLabel(view, ime), accent = spanishOn(view, ime)) { toggleSpanish(view, ime, connection) }
                 modes(HermesPins.moreRefs(HermesPins.mainRefs(HermesSettings.pinnedRefs(view.context), profile), HermesSettings.customModes(view.context)))
                 if (undoOriginal != null) add("Undo") { undo(ime, connection) }
             }
@@ -333,13 +345,67 @@ object HermesController {
         (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)?.primaryClip
             ?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(ctx)?.toString()?.takeIf { it.isNotBlank() }
 
-    private fun run(view: View, ime: LatinIME, connection: RichInputConnection, mode: ModeRef) {
+    // ---------------- Thoth S: Spanish helpers ----------------
+
+    private fun pkgOf(ime: LatinIME) = ime.currentInputEditorInfo?.packageName
+    private fun spanishOn(view: View, ime: LatinIME) = HermesSettings.spanishModeOn(view.context, pkgOf(ime))
+    private fun spanishToggleLabel(view: View, ime: LatinIME) = if (spanishOn(view, ime)) "Spanish here: ON" else "Spanish here: OFF"
+
+    /** Flips Spanish mode for the current app (package name only). Changes what the AI key does next time; sends nothing. */
+    private fun toggleSpanish(view: View, ime: LatinIME, connection: RichInputConnection) {
+        val pkg = pkgOf(ime)
+        if (pkg == null) { setBusy(false, "Can't tell which app this is"); return }
+        val on = HermesSettings.toggleSpanishMode(view.context, pkg)
+        statusText = if (on) "Spanish mode ON here \u2014 the AI key now opens the ES preview" else "Spanish mode OFF here"
+        redraw?.invoke() ?: render(view, ime, connection, true)
+        setBusy(false, statusText)
+    }
+
+    /** "Translate copied text": reads the phone clipboard ONLY because the user tapped this chip; result is read-only (Copy / Reply draft). */
+    private fun translateCopied(view: View, ime: LatinIME, connection: RichInputConnection) =
+        run(view, ime, connection, ModeRef.Builtin(HermesMode.TRANSLATE_EN), copiedOnly = true)
+
+    /** Reply draft for a copied message: a reply in the message's language + English back-translation, shown read-only (Copy). Never sent. */
+    private fun replyDraftFromCopied(view: View, ime: LatinIME, connection: RichInputConnection, message: String) {
+        if (busy) return
+        if (offlineBlock()) return
+        val ctx = view.context.applicationContext
+        val endpoint = HermesSettings.endpoint(ctx); val token = HermesSettings.token(ctx)
+        if (endpoint.isBlank() || token.isNullOrBlank()) { setBusy(false, "Set endpoint + token in the Thoth Keyboard app"); return }
+        val c = HermesCall(); call = c
+        setBusy(true, "Writing a reply\u2026")
+        render(view, ime, connection, true)
+        Thread {
+            val res = try {
+                val reply = HermesClient.rewrite(endpoint, token, message, HermesMode.REPLY, c)
+                val back = try { HermesClient.rewrite(endpoint, token, reply, HermesMode.TRANSLATE_EN, c) } catch (e: HermesException) {
+                    if (c.cancelled || e.message == ThothPrivacy.OFFLINE_MESSAGE) throw e else null
+                }
+                Result.success(reply to back)
+            } catch (e: HermesException) { Result.failure(e) }
+            main.post {
+                if (c !== call || c.cancelled) return@post
+                if (popup == null) { busy = false; return@post }
+                val r = res.getOrNull()
+                if (r == null) { setBusy(false, res.exceptionOrNull()?.message ?: "Failed"); return@post }
+                if (ThothRoman.containsDevanagari(r.first)) { setBusy(false, "The AI answered in Devanagari \u2014 not shown. Try again."); return@post }
+                pending = Pending(message, r.first, false, false, ModeRef.Builtin(HermesMode.REPLY), r.second, true)
+                setBusy(false, "Reply draft ready \u2014 see the bar above")
+                showPreview(view, ime, connection)
+            }
+        }.start()
+    }
+
+    private fun run(view: View, ime: LatinIME, connection: RichInputConnection, mode: ModeRef, copiedOnly: Boolean = false) {
         if (busy) return
         if (offlineBlock()) return
         if (isBlocked(ime)) { setBusy(false, HermesErrors.BLOCKED); return }
-        var read = readText(ime, connection)
+        var read = if (copiedOnly) null else readText(ime, connection)
         var fromClipboard = false
-        if (read == null && mode.builtin == HermesMode.REPLY) {
+        if (copiedOnly) {
+            clipboardText(view.context)?.take(MAX_CHARS)?.let { read = Triple(it, false, 0 to 0); fromClipboard = true }
+            if (read == null) { setBusy(false, "Copy the message first, then tap Translate copied"); return }
+        } else if (read == null && mode.builtin == HermesMode.REPLY) {
             // empty field: Reply uses the copied message (only because the user tapped Reply)
             clipboardText(view.context)?.take(MAX_CHARS)?.let { read = Triple(it, false, 0 to 0); fromClipboard = true }
         }
@@ -359,9 +425,14 @@ object HermesController {
         setBusy(true, "Asking Hermes\u2026")
         render(view, ime, connection, true) // spinner + Cancel
         Thread {
-            val result = try { Result.success(HermesClient.rewrite(endpoint, token, text, mode, c)) }
-            catch (e: HermesException) { Result.failure(e) }
-            main.post { if (c === call && !c.cancelled) onResult(view, ime, connection, text, wasSelection, fromClipboard, mode, result) }
+            var back: String? = null
+            val result = try {
+                val b = mode.builtin
+                if (b == HermesMode.TRANSLATE_ES) { // ES: Spanish + an English back-translation line so Amit can check the meaning
+                    val t = ThothTranslate.translate(endpoint, token, text, b, c); back = t.back; Result.success(t.text)
+                } else Result.success(HermesClient.rewrite(endpoint, token, text, mode, c))
+            } catch (e: HermesException) { Result.failure(e) }
+            main.post { if (c === call && !c.cancelled) onResult(view, ime, connection, text, wasSelection, fromClipboard, mode, result, back, copiedOnly) }
         }.start()
     }
 
@@ -372,7 +443,7 @@ object HermesController {
     }
 
     private fun onResult(view: View, ime: LatinIME, connection: RichInputConnection, sent: String, wasSelection: Boolean,
-                         fromClipboard: Boolean, mode: ModeRef, result: Result<String>) {
+                         fromClipboard: Boolean, mode: ModeRef, result: Result<String>, back: String? = null, copiedOnly: Boolean = false) {
         if (popup == null) { busy = false; return } // user closed it / switched field: drop silently
         var out = result.getOrNull()
         if (out == null) { setBusy(false, result.exceptionOrNull()?.message ?: "Failed"); return }
@@ -381,9 +452,10 @@ object HermesController {
             out = ThothRoman.toRoman(out).text
             if (out == null) { setBusy(false, "The AI answered in Devanagari \u2014 not inserted. Try again."); return }
         }
-        if (HermesSettings.previewBeforeReplace(view.context)) {
+        // Thoth S: translations ALWAYS go through the preview (never replaced without it), whatever the preview setting says
+        if (copiedOnly || ThothTranslate.alwaysPreview(mode.builtin) || HermesSettings.previewBeforeReplace(view.context)) {
             // v2: hold the result in memory and show it above the keys; the field is untouched until Replace
-            pending = Pending(sent, out, wasSelection, fromClipboard, mode)
+            pending = Pending(sent, out, wasSelection, fromClipboard, mode, back, copiedOnly)
             setBusy(false, "Result ready \u2014 see the bar above")
             showPreview(view, ime, connection)
             return
@@ -454,7 +526,21 @@ object HermesController {
             text = p.out; setTextColor(Color.WHITE); textSize = 15f
             maxLines = 5; ellipsize = android.text.TextUtils.TruncateAt.END
         })
-        col.addView(barButtons(view,
+        ThothTranslate.backLine(p.back)?.let { line -> // small English check line under the Spanish text
+            col.addView(TextView(view.context).apply {
+                text = line; setTextColor(0xFFB0BEC5.toInt()); textSize = 12f
+                maxLines = 3; ellipsize = android.text.TextUtils.TruncateAt.END
+                setPadding(0, dp(view, 4), 0, 0)
+            })
+        }
+        if (p.copied) { // Translate copied text: read-only, never touches the field; Reply draft only because Amit taps it
+            col.addView(barButtons(view,
+                "Copy" to { copyPending(view) },
+                *(if (p.mode.builtin == HermesMode.REPLY) emptyArray() else arrayOf<Pair<String, () -> Unit>>(
+                    "Reply draft" to { val msg = p.sent; dismissBar(); pending = null; replyDraftFromCopied(view, ime, connection, msg) })),
+                "Dismiss" to { dismissBar(); pending = null; setBusy(false, "Dismissed") }
+            ))
+        } else col.addView(barButtons(view,
             "Replace" to { replacePending(view, ime, connection) },
             "Copy" to { copyPending(view) },
             "Try again" to { val m = p.mode; dismissBar(); pending = null; run(view, ime, connection, m) },
