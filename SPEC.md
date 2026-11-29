@@ -80,3 +80,9 @@ Isolated diff for HeliBoard rebases: new `hermes/ThothVoice.kt`, `ThothVoiceLogi
 
 ## Build D integration (11-29)
 All three D tasks (custom modes, privacy panel + kill switch, language key + Hinglish suggestions) are merged on app `hermes-main` and built as `ThothKeyboard-buildD-debug.apk`. Gates: every network call starts with `ThothPrivacy.begin(feature)`; custom modes travel as `ModeRef` through `HermesClient`; space long-press hook lives in `PointerTracker`. Offline switch also greys the AI pill (label "AI off"). Phone verification on the S26 (11-29): see README "Build D" and shots/d-final/ (42 shots).
+
+## v2f (11-29): continuous dictation, roman-only, bottom-right mic - code DONE, phone checked, Amit's voice check PENDING
+- Spec: one tap = open session; restart recogniser after every result/no-match/timeout (~150 ms); recreate on BUSY/client/audio/network/server (4 retries); stop = mic tap/Stop button, 20 s without speech, 5 min cap. Append at cursor with one space, capital after `. ? !` and at field start, no invented punctuation. Partials only in the bar (never committed). Notification stream muted only while listening.
+- Amit's decisions: no Devanagari ever (en-IN for both toggle states; guard + on-device roman transliteration, else drop); mic key bottom right between period and Enter (letter width, Enter and space bar proportions kept, red active state), top-strip mic kept.
+- Code: `hermes/ThothDictation.kt` (state machine), `ThothRoman.kt` (guard), `ThothVoice.kt` (Android glue), `ThothVoiceLogic.kt` (rules), `KeyboardView.drawMicActive`, `functional_keys.json` (key `!icon/voice|!code/-10065`).
+- Open: Whisper route (c) only if roman Hinglish quality is poor; nothing else pending.
