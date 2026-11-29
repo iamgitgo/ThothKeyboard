@@ -88,3 +88,12 @@ APK `ThothKeyboard-v2b-debug.apk` (same debug key, `adb install -r`, settings + 
 - Look: rounded keys with borders, taller bottom row, follows the phone's light/dark mode.
 - First start after update applies these defaults once (`thoth_layout_b_applied`); change them later in Settings and they stay.
 - Code: `hermes/ThothIconStrip.kt`, `hermes/ThothLayout.kt`, rows in `HermesController`; small edits in HeliBoard files listed in SPEC. Tests: `ThothLayoutTest` (strip order, labels, descriptions, tooltips, migration) next to `HermesPinsTest` / `AppProfileTest`. Build tip: if resource merge fails with `IllegalStateException` on `input_view.xml`, run `./gradlew clean assembleDebug` once.
+
+## v2 build C (11-29): Enter, nav-bar fix, dictation mic, Gboard look
+APK `ThothKeyboard-v2c-debug.apk` (same debug key, `adb install -r`, settings + token kept; re-run `adb shell ime set org.thoth.keyboard.debug/helium314.keyboard.latin.LatinIME` after installing).
+- **Bottom row** = `?123`, `,`, emoji, space (widest), `.`, Enter. Enter is 1.4 letter keys wide, same height as the letter rows, a rounded rectangle (8dp) filled blue. The old pill/circle and the taller bottom row are gone.
+- **Emoji / clipboard panel**: an **ABC** key sits at the top-left of the header (next to the category tabs) as well as in the bottom row, the panel keeps clear of the navigation bar, and the **Back** gesture closes the panel (then the keyboard on the next Back).
+- **Mic (dictate)**: icon right after the emoji icon in the top strip. Tap = start listening (red pulsing mic + a red "Listening" bar with the live words), tap again or **Stop** = finish and type the text at the cursor. **EN / HI** chip in the bar switches English (India, Hinglish in roman letters) and Hindi. Stops by itself after 2.5 s of silence or 60 s; Back cancels. First tap asks for the microphone permission with a short explanation. Never works in password fields. Nothing is saved or logged by Thoth. If a phone has no speech service it switches to the system voice-typing keyboard instead.
+- **Ask Isha ✨** (overflow `...` menu and Send row) opens the Isha assistant app; it records nothing. Not the same as the mic.
+- **Look**: Gboard colours (dark #202124 / keys #3c4043, light #eceff1 / white keys), 8dp key corners, flat keys, function keys a different shade.
+- Tests: `ThothVoiceLogicTest`, `ThothNavGuardTest`, `ThothMicPlacementTest`, `ThothLayoutTest` (30 tests with `HermesPinsTest` and `AppProfileTest`, all pass).
