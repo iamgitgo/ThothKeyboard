@@ -1,0 +1,85 @@
+
+===== summarize =====
+
+[1] IN : Hi team, the new shipment of 2000 bottles arrives on Tuesday. Please check the labels before packing, and tell me if anything is damaged. Also the supplier wants a deposit of 30 percent by Friday, so I need approval from Amit today.
+    OUT: 2000 bottles arrive Tuesday, so check labels for damage before packing.
+Amit must approve the 30% supplier deposit by Friday today.
+    (1964 ms)
+
+[2] IN : Bhai kal ka plan yeh hai ki subah 10 baje warehouse jaana hai, wahan se 300 boxes uthane hain, fir 2 baje courier wale ko dene hain. Agar kuch miss hua toh mujhe call karna.
+    OUT: Kal subah 10 baje warehouse jaake 300 boxes uthane hain.
+2 baje courier wale ko dene hain aur agar kuch miss ho toh call karna.
+    (1169 ms)
+
+===== explain =====
+
+[1] IN : The MOQ is 3000 pcs and the lead time is 25 days after artwork approval, FOB Shenzhen.
+    OUT: You must buy at least 3000 items. The seller will finish making them in 25 days after you approve the design. The price includes getting the goods to a ship in Shenzhen.
+    (1054 ms)
+
+[2] IN : Please remit the balance via wire transfer prior to dispatch, net of any applicable chargebacks.
+    OUT: Please send the remaining money using a direct bank transfer before we ship the item. This amount should be reduced by any refunds or charges that might apply.
+    (861 ms)
+
+===== ask =====
+
+[1] IN : What does FOB mean in shipping?
+    OUT: FOB stands for Free On Board. It is a shipping term that indicates when the ownership of goods transfers from the seller to the buyer. Under FOB terms, the seller is responsible for all costs and risks until the goods are loaded onto the shipping vessel at the port of origin. Once the goods are on board, the buyer assumes all responsibility, including freight costs and insurance. This term is commonly used in international trade to clarify liability and cost distribution between the parties involved.
+    (1852 ms)
+
+[2] IN : Is 5000 pcs at $1.20 each more than $5,000? Just answer.
+    OUT: Yes
+    (399 ms)
+
+[3] IN : Give me 3 name ideas for a rose and oud perfume.
+    OUT: 1. Royal Rose Oud
+2. Velvet Night Rose
+3. Oud Rose Noir
+    (692 ms)
+
+===== reply_same =====
+
+[1] IN : Hola, ¿cuándo llega mi pedido? Lo necesito para el jueves.
+    OUT: Hola, para poder verificar el estado de tu pedido necesito el número de seguimiento. Por favor compártelo para que pueda confirmar la fecha de entrega.
+    (730 ms)
+
+[2] IN : Hi, can you send me the invoice for order 1042 and tell me the shipping cost?
+    OUT: Sure, I'll send the invoice for order 1042 right away. The shipping cost is [shipping cost].
+    (641 ms)
+
+[3] IN : Bhai, order kab tak aa jayega? Mujhe jaldi chahiye.
+    OUT: Tracking update jaldi aayega. Thoda wait karo.
+    (462 ms)
+
+[4] IN : 你好，请问你们可以做3000个金色瓶盖吗？
+    OUT: 你好，可以的。请问您需要什么材质和工艺？
+    (406 ms)
+
+===== email =====
+
+[1] IN : - need 3000 caps gold
+- sample first
+- ship by end of month
+- ask for best price
+    OUT: Subject: Inquiry for Gold Caps Order
+
+Hi,
+
+I would like to request a sample first for our review. Following that, we are looking to order 3000 caps gold.
+
+Please provide your best price and confirm that the shipment can be completed by the end of the month.
+
+Best regards,
+    (1208 ms)
+
+[2] IN : tell Maria the shoot moved to friday 4pm, bring the 3 bottles, no phone calls please
+    OUT: Subject: Update on shoot schedule
+
+Hi Maria,
+
+The shoot has been moved to Friday at 4pm. Please remember to bring the 3 bottles.
+
+Also, please refrain from making phone calls.
+
+Best regards,
+    (915 ms)

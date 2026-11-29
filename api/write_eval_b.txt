@@ -1,0 +1,72 @@
+
+===== reply_same =====
+
+[1] IN : Hola, ¿cuándo llega mi pedido? Lo necesito para el jueves.
+    OUT: Hola, no tengo información sobre el estado de tu pedido. ¿Tienes el número de seguimiento?
+    (1907 ms)
+
+[2] IN : Hi, can you send me the invoice for order 1042 and tell me the shipping cost?
+    OUT: Sure, I can help with that. Could you please confirm the shipping address so I can calculate the exact cost?
+    (666 ms)
+
+[3] IN : Bhai, order kab tak aa jayega? Mujhe jaldi chahiye.
+    OUT: Order status check kar raha hoon. Koi update milega toh bata dunga.
+    (603 ms)
+
+[4] IN : 你好，请问你们可以做3000个金色瓶盖吗？
+    OUT: 您好，请问您希望什么时候发货？
+    (422 ms)
+
+===== continue =====
+
+[1] IN : Thanks for waiting. We checked the order and
+    OUT: it looks like there was a slight delay in processing your request. We are working on resolving this as quickly as possible.
+    (505 ms)
+
+[2] IN : Our new rose and oud perfume is built around one idea:
+    OUT: it should feel like a warm embrace that lingers long after you've left the room. We wanted to capture the delicate sweetness of fresh roses mixed with the deep, woody warmth of oud.
+    (751 ms)
+
+[3] IN : Bhai kal meeting hai toh main
+    OUT: abhi thoda time bacha hai, isliye jaldi se ready ho ja.
+    (422 ms)
+
+===== tone_1 =====
+
+[1] IN : hey can u send the invoice asap thx
+    OUT: Could you please send the invoice at your earliest convenience? Thank you.
+    (596 ms)
+
+[2] IN : yo the bottles r late again, what's going on
+    OUT: I am writing to inquire about the status of the bottles, as they appear to be delayed once again. Could you please provide an update on the situation?
+    (834 ms)
+
+===== tone_3 =====
+
+[1] IN : hey can u send the invoice asap thx
+    OUT: Please send the invoice as soon as possible. Thank you.
+    (538 ms)
+
+===== tone_5 =====
+
+[1] IN : Dear Sir, I would be grateful if you could kindly confirm receipt of this message.
+    OUT: hey, just wanna make sure u got this msg
+    (528 ms)
+
+[2] IN : We regret to inform you that the shipment will be delayed by two days.
+    OUT: hey so the shipment is gonna be late by 2 days
+    (546 ms)
+
+===== dictate_clean =====
+
+[1] IN : um so i wanted to uh tell you that the order is is ready you know and haan kal bhej dunga
+    OUT: So I wanted to tell you that the order is ready and haan kal bhej dunga
+    (513 ms)
+
+[2] IN : hello maria this is amit uh like we need three thousand caps by friday okay thanks bye
+    OUT: Hello Maria, this is Amit. We need three thousand caps by Friday. Okay, thanks. Bye.
+    (517 ms)
+
+[3] IN : matlab kal tak mm sample bhej dena aur uh price bhi batana
+    OUT: matlab kal tak sample bhej dena aur price bhi batana
+    (438 ms)

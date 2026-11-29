@@ -1,0 +1,50 @@
+
+===== translate_zh =====
+
+[1] IN : Hi Lily, thanks for the quote. Can you send 3 samples of the 50ml MON FRAGRANCE bottle in frosted glass? We need pricing for 5000 pcs.
+    OUT: Lily你好，谢谢报价。请寄3个50ml MON FRAGRANCE磨砂玻璃瓶样品。我们需要5000个的报价。
+    (1804 ms)
+    BACK: Hi Lily, thanks for the quote. Please send 3 samples of the 50ml MON FRAGRANCE frosted glass bottles. We need a quote for 5,000 units.
+    PINYIN: Lily nǐ hǎo, xiè xi bào jià. Qǐng jì 3 gè 50ml MON FRAGRANCE mó shā bō li píng yàng pǐn. Wǒ men xū yào 5000 gè de bào jià.
+
+[2] IN : The caps arrived with scratches. Please send photos of the next batch before shipping and confirm the lead time is still 25 days.
+    OUT: 瓶盖到货时发现有划痕。请在发货前发送下一批次的照片，并确认交货期是否仍为25天。
+    (713 ms)
+    BACK: Scratches were found on the bottle caps upon arrival. Please send photos of the next batch before shipping and confirm if the delivery time is still 25 days.
+    PINYIN: guāi gài dào huò shí fā xiàn yǒu huá hén . qǐng zài fā huò qián fā sòng xià yī pī cì de zhào piàn , bìng què rèn jiāo huò qī shì fǒu réng wéi 25 tiān .
+
+[3] IN : We can pay 30% deposit now and the rest after we approve the sample. Is that OK? Please send the invoice in USD.
+    OUT: 我们可以现在支付30%的定金，余款在确认样品后支付。请问这样可行吗？请提供美元发票。
+    (719 ms)
+    BACK: We can pay the 30% deposit now, and the balance after confirming the samples. Is this feasible? Please provide a US dollar invoice.
+    PINYIN: wǒ men kě yǐ xiàn zài zhī fù 30% de dìng jīn, yú kuǎn zài què rèn yàng pǐn hòu zhī fù. qǐng wèn zhè yàng kě xíng ma? qǐng tí gōng měi yuán fā piào.
+
+[4] IN : Please change the box size to 12 x 6 x 6 cm and keep the gold foil logo exactly as in the attached artwork.
+    OUT: 请将盒子尺寸改为 12 x 6 x 6 厘米，并严格按照附件中的设计稿保留烫金 Logo。
+    (715 ms)
+    BACK: Please change the box size to 12 x 6 x 6 cm and strictly keep the hot stamping logo as per the attached design.
+    PINYIN: qǐng jiāng hé zi chǐ cùn gǎi wéi 12 x 6 x 6 lí mǐ, bìng yán gé àn zhào fù jiàn zhōng de shè jì gǎo bǎo liú tàng jīn Logo.
+
+===== translate_zh_en =====
+
+[1] IN : 你好，50ml玻璃瓶的MOQ是3000个，交货期25天，价格是每个1.2美元，FOB深圳。
+    OUT: Hi, the MOQ for the 50ml glass bottle is 3,000 pcs, lead time is 25 days, price is $1.2/pc, FOB Shenzhen.
+    (877 ms)
+
+[2] IN : 我们已经收到你的订单。样品下周三寄出，请提供收货地址和电话。
+    OUT: We have received your order. The samples will be sent out next Wednesday. Please provide the shipping address and phone number.
+    (577 ms)
+
+[3] IN : 抱歉，这批瓶盖有划痕，我们会重新生产，大概需要7天。
+    OUT: Sorry, this batch of bottle caps has scratches. We will re-produce them, which will take about 7 days.
+    (582 ms)
+
+===== pinyin =====
+
+[1] IN : 你好，谢谢你的报价。
+    OUT: nǐ hǎo, xiè xiè nǐ de bào jià.
+    (658 ms)
+
+[2] IN : 样品下周三寄出，请提供收货地址。
+    OUT: yàng pǐn xià zhōu sān jì chū, qǐng tí gōng shōu huò dì zhǐ.
+    (924 ms)

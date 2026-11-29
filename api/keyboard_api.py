@@ -21,6 +21,7 @@ import urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mac_routes  # phases 3-4: send / capture / actions / clipboard
 import stt_route   # Hinglish dictation: POST /v1/stt (Mac Whisper)
+import write_modes as WM  # Thoth E: writing-helper modes (Chinese, summarize, explain, ask, email, continue, tone, dictate_clean)
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -82,6 +83,9 @@ CUSTOM_GUARD = ("Rewrite the user's text following ONLY the style guidance betwe
 SYSTEM = ("You are a writing assistant inside a phone keyboard. Output ONLY the rewritten text: "
           "no quotes, no preface, no explanation, no markdown. Never add new facts. "
           "Never use Devanagari script: write Hindi in Roman letters (Hinglish) unless the writer's own text is Devanagari.\nTask: ")
+
+
+PROMPTS.update(WM.PROMPTS)  # Thoth E modes join the same table (validate_request then accepts them)
 
 
 def load_token() -> str:
@@ -150,12 +154,14 @@ def system_prompt(mode: str, custom_instruction: str = "") -> str:
         return SYSTEM + CUSTOM_GUARD.format(g=clean_instruction(custom_instruction))
     if mode in TRANSLATE_MODES:
         return SYSTEM + PROMPTS[mode] + TRANSLATE_GUARD
+    if mode in WM.NEW_MODES:  # Thoth E: writing helpers
+        return (WM.ASK_SYSTEM if mode == "ask" else SYSTEM) + PROMPTS[mode] + WM.guard_for(mode)
     return SYSTEM + PROMPTS[mode]
 
 
 def user_content(text: str, mode: str) -> str:
-    """Translation modes fence the (untrusted) text; the fence markers cannot be forged from inside it."""
-    if mode in TRANSLATE_MODES:
+    """Translation + writing-helper modes fence the (untrusted) text; the fence markers cannot be forged from inside it."""
+    if mode in TRANSLATE_MODES or mode in WM.NEW_MODES:
         safe = text.replace("<<<", "<").replace(">>>", ">")
         return f"<<<TEXT\n{safe}\nTEXT>>>"
     return text
@@ -167,8 +173,8 @@ def build_body(model: str, text: str, mode: str, custom_instruction: str = "") -
         "model": model,
         "messages": [{"role": "system", "content": system_prompt(mode, custom_instruction)},
                      {"role": "user", "content": user_content(text, mode)}],
-        "temperature": 0.2 if mode in TRANSLATE_MODES else 0.3,
-        "max_tokens": 1200,
+        "temperature": 0.2 if (mode in TRANSLATE_MODES or mode in ("translate_zh", "translate_zh_en", "pinyin", "dictate_clean", "summarize")) else 0.3,
+        "max_tokens": WM.max_tokens(mode),
         "chat_template_kwargs": {"enable_thinking": False},
     }
 
@@ -185,8 +191,9 @@ def validate_request(req: dict):
             return 400, "custom_instruction required", text, mode, ""
     if not text.strip():
         return 400, "empty text", text, mode, ""
-    if len(text) > MAX_CHARS:
-        return 413, f"text over {MAX_CHARS} chars", text, mode, ""
+    cap = WM.limit_in(mode) if mode in WM.NEW_MODES else MAX_CHARS
+    if len(text) > cap:
+        return 413, f"text over {cap} chars", text, mode, ""
     return 200, "", text, mode, instr
 
 
@@ -199,7 +206,8 @@ def rewrite(text: str, mode: str, custom_instruction: str = "") -> str:
     # strip any leaked <think> block
     if "</think>" in out:
         out = out.split("</think>", 1)[1]
-    return out.strip().strip('"').strip()
+    out = out.strip().strip('"').strip()
+    return WM.postprocess(out, mode) if mode in WM.NEW_MODES else out
 
 
 _FX_CACHE: dict = {}

@@ -1,0 +1,14 @@
+
+===== dictate_clean =====
+
+[1] IN : um so i wanted to uh tell you that the order is is ready you know and haan kal bhej dunga
+    OUT: So I wanted to tell you that the order is ready and haan kal bhej dunga
+    (1935 ms)
+
+[2] IN : hello maria this is amit uh like we need three thousand caps by friday okay thanks bye
+    OUT: Hello Maria, this is Amit. We need three thousand caps by Friday. Okay, thanks, bye.
+    (645 ms)
+
+[3] IN : matlab kal tak mm sample bhej dena aur uh price bhi batana
+    OUT: matlab kal tak sample bhej dena aur price bhi batana
+    (554 ms)
