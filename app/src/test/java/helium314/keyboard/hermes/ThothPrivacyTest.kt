@@ -48,6 +48,9 @@ class ThothPrivacyTest {
         reply("/v1/action", """{"result":"Done"}""")
         reply("/v1/clip", """{"result":"ok","items":["a","b"]}""")
         reply("/v1/fx", """{"rates":{"USD":0.012}}""")
+        reply("/v1/stt", """{"text":"kal shaam ko milte hain"}""")
+        server.createContext("/denied/v1/stt") { ex -> hits.incrementAndGet(); ex.requestBody.readBytes(); ex.sendResponseHeaders(401, -1) }
+        server.createContext("/slow/v1/stt") { ex -> hits.incrementAndGet(); hold.await(10, TimeUnit.SECONDS); try { ex.sendResponseHeaders(200, -1) } catch (_: Exception) {} }
         server.createContext("/slow/v1/rewrite") { ex ->
             hits.incrementAndGet(); hold.await(10, TimeUnit.SECONDS)
             try { ex.sendResponseHeaders(200, -1) } catch (_: Exception) {}
@@ -97,7 +100,7 @@ class ThothPrivacyTest {
     // ---------- only the switch, the day and numbers are stored ----------
     @Test fun storeHoldsOnlySwitchDayAndCounts() {
         callAll(); ThothPrivacy.setOffline(true)
-        val allowedKeys = Regex("""offline|count_day|count_(ai|send|clips|voice|rates)""")
+        val allowedKeys = Regex("""offline|count_day|count_(ai|send|clips|voice|voice_hi|rates)""")
         assertTrue(store.map.keys.all { allowedKeys.matches(it) }, "unexpected keys: ${store.map.keys}")
         val allowedValues = Regex("""\d{1,6}|\d{4}-\d{2}-\d{2}""")
         assertTrue(store.map.values.all { allowedValues.matches(it) }, "values must be numbers or the day: ${store.map.values}")
@@ -115,7 +118,7 @@ class ThothPrivacyTest {
     @Test fun panelRowsShowFeatureHostAndCountOnly() {
         callAll()
         val rows = ThothPrivacy.rows("http://user:secret@100.64.1.2:8651/v1/rewrite?token=abc")
-        assertEquals(listOf("AI rewrite", "Send", "Mac clips", "Voice", "Currency rates"), rows.map { it.feature.label })
+        assertEquals(listOf("AI rewrite", "Send", "Mac clips", "Voice", "Voice (Hinglish)", "Currency rates"), rows.map { it.feature.label })
         rows.filter { it.feature != ThothPrivacy.Feature.VOICE }.forEach { assertEquals("100.64.1.2", it.host) }
         assertEquals(ThothPrivacy.VOICE_DESTINATION, rows.first { it.feature == ThothPrivacy.Feature.VOICE }.host)
         rows.forEach { r ->
@@ -192,6 +195,52 @@ class ThothPrivacyTest {
         call.end()
         ThothPrivacy.setOffline(true)
         assertEquals(0, cut)
+    }
+
+    // ---------- Hinglish mic (Mac Whisper route) goes through the same gates ----------
+    private val pcm1s = ShortArray(16_000) { 1000 }
+
+    @Test fun hinglishRouteIsCountedAsVoiceHinglishAndShowsMacHostOnly() {
+        val r = ThothStt.transcribe(base, "t", pcm1s, ThothStt.Handle())
+        assertEquals(ThothMacDictation.Reply.Text("kal shaam ko milte hain"), r)
+        assertEquals(1, ThothPrivacy.callsToday(ThothPrivacy.Feature.VOICE_HINGLISH))
+        assertEquals(0, ThothPrivacy.callsToday(ThothPrivacy.Feature.VOICE)) // the English recogniser is a different row
+        val row = ThothPrivacy.rows("http://100.64.1.2:8651").first { it.feature == ThothPrivacy.Feature.VOICE_HINGLISH }
+        assertEquals("100.64.1.2", row.host)
+        assertEquals("Voice (Hinglish)\n\u2192 100.64.1.2 \u00B7 1 call today", row.text)
+        assertEquals(ThothPrivacy.VOICE_DESTINATION, ThothPrivacy.rows("http://100.64.1.2:8651").first { it.feature == ThothPrivacy.Feature.VOICE }.host)
+    }
+
+    @Test fun killSwitchBlocksHinglishRouteWithoutTouchingTheNetwork() {
+        ThothPrivacy.setOffline(true)
+        assertEquals(ThothMacDictation.Reply.Offline, ThothStt.transcribe(base, "t", pcm1s, ThothStt.Handle()))
+        assertEquals(0, hits.get())
+        assertEquals(0, ThothPrivacy.callsToday(ThothPrivacy.Feature.VOICE_HINGLISH))
+    }
+
+    @Test fun killSwitchCutsAHinglishChunkThatIsInFlight() {
+        val out = AtomicReference<ThothMacDictation.Reply?>()
+        val worker = Thread { out.set(ThothStt.transcribe("$base/slow", "t", pcm1s, ThothStt.Handle())) }
+        worker.start()
+        val deadline = System.currentTimeMillis() + 5000
+        while (hits.get() == 0 && System.currentTimeMillis() < deadline) Thread.sleep(20)
+        assertEquals(1, hits.get())
+        ThothPrivacy.setOffline(true)
+        worker.join(5000)
+        assertFalse(worker.isAlive)
+        assertEquals(ThothMacDictation.Reply.Offline, out.get())
+    }
+
+    @Test fun wrongTokenAndUnreachableMacAreDistinct() {
+        assertEquals(ThothMacDictation.Reply.BadToken, ThothStt.transcribe("$base/denied", "bad", pcm1s, ThothStt.Handle()))
+        val dead = server.address.port + 1
+        assertEquals(ThothMacDictation.Reply.Unreachable, ThothStt.transcribe("http://127.0.0.1:$dead", "t", pcm1s, ThothStt.Handle()))
+    }
+
+    @Test fun missingEndpointOrTokenNeverOpensTheNetwork() {
+        assertTrue(ThothStt.transcribe("", "t", pcm1s, ThothStt.Handle()) is ThothMacDictation.Reply.Failed)
+        assertTrue(ThothStt.transcribe(base, "", pcm1s, ThothStt.Handle()) is ThothMacDictation.Reply.Failed)
+        assertEquals(0, hits.get())
     }
 
     // ---------- offline state on the AI key ----------

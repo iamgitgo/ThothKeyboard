@@ -9,6 +9,8 @@ package helium314.keyboard.hermes
 object ThothRoman {
     fun isDevanagari(c: Char) = c in '\u0900'..'\u097F'
     fun containsDevanagari(s: CharSequence?) = s != null && s.any { isDevanagari(it) }
+    /** Letters of any non-Latin script (Urdu, CJK ...): never typed either. */
+    fun hasForeignScript(s: CharSequence?) = s != null && s.any { it.isLetter() && Character.UnicodeScript.of(it.code) != Character.UnicodeScript.LATIN }
 
     /** Result of a conversion: [text] is roman only, or null when confidence is too low (caller shows "try again"). */
     data class Result(val text: String?, val changed: Boolean)

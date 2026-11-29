@@ -7,7 +7,10 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.media.AudioFormat
 import android.media.AudioManager
+import android.media.AudioRecord
+import android.media.MediaRecorder
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -34,7 +37,12 @@ import helium314.keyboard.latin.utils.prefs
  * recogniser after every utterance) until the next tap, ~20 s without speech, or 5 minutes. Final results are typed at
  * the cursor with one space between sentences and a capital after . ? !; partials only show in the bar.
  *
- * Rules: records only after a tap, never in password fields, no audio or text is stored or logged (the recogniser is
+ * v3m: in the HINGLISH toggle state the Android recogniser is not used at all (en-IN cannot do roman Hinglish). The mic
+ * records 16 kHz audio, [ThothChunker] cuts it at ~700 ms pauses (max 12 s), each chunk goes to the Mac's Whisper
+ * (`/v1/stt`, [ThothStt], gated by [ThothPrivacy] as "Voice (Hinglish)") and the roman text is typed as each chunk
+ * returns ([ThothMacDictation]). Mac unreachable = a clear message, never a silent fallback. Audio stays in memory.
+ *
+ * Rules (English path): records only after a tap, never in password fields, no audio or text is stored or logged (the recogniser is
  * Google's own service; nothing goes through Hermes or the Mac), kill switch blocks it, never types Devanagari.
  */
 object ThothVoice {
@@ -43,6 +51,11 @@ object ThothVoice {
     private val main = Handler(Looper.getMainLooper())
 
     private var machine: ThothDictation? = null
+    /** Hinglish state: record-on-tap, chunks go to the Mac (Whisper). Null in the English state. See [ThothMacDictation]. */
+    private var mac: ThothMacDictation? = null
+    private var recorder: MicRecorder? = null
+    private var macEndpoint = ""
+    private var macToken = ""
     private var recognizer: SpeechRecognizer? = null
     private var intent: Intent? = null
     private var bar: PopupWindow? = null
@@ -61,7 +74,7 @@ object ThothVoice {
     var keyRedraw: (() -> Unit)? = null
 
     /** True from the start tap until the stop tap (the stop is instant: after it this is false at once). */
-    val isListening get() = machine?.isActive == true
+    val isListening get() = machine?.isActive == true || mac?.isActive == true
 
     /** Pulse phase for the key animation (flips every 500 ms while listening). */
     val pulseOn get() = pulse
@@ -70,6 +83,7 @@ object ThothVoice {
     fun onMicKey(ime: LatinIME, connection: RichInputConnection) {
         if (isListening) { stop(); return }
         machine?.cancel() // a stop that is still waiting for its last result: close it, then start fresh
+        mac?.cancel()
         start(ime, connection)
     }
 
@@ -88,6 +102,8 @@ object ThothVoice {
         if (Build.VERSION.SDK_INT >= 23 && ime.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             openPermissionScreen(ime); return
         }
+        // Hinglish state: the Android recogniser cannot do roman Hinglish, so the mic records and the MAC turns it into text
+        if (ThothLang.isHinglish() && !ime.prefs().getBoolean(PREF_EXPERIMENTAL_HI, false)) { startMac(ime, connection); return }
         if (!SpeechRecognizer.isRecognitionAvailable(ime)) {
             // approach (b): the system voice-typing keyboard
             toast(ime, "No speech service here \u2014 switching to voice typing")
@@ -127,10 +143,109 @@ object ThothVoice {
     }
 
     /** Tap again: instant. Text already committed stays; a final result that is already on its way is still typed. */
-    fun stop() { machine?.userStop() }
+    fun stop() { machine?.userStop(); mac?.userStop() }
 
     /** Field changed / keyboard hidden / kill switch: drop everything, type nothing more. */
-    fun cancel() { machine?.cancel() }
+    fun cancel() { machine?.cancel(); mac?.cancel() }
+
+    // ---------------- Hinglish state: record-on-tap, VAD chunks -> Mac Whisper -> text at the cursor ----------------
+
+    private fun startMac(ime: LatinIME, connection: RichInputConnection) {
+        val endpoint = HermesSettings.endpoint(ime)
+        val token = HermesSettings.token(ime).orEmpty()
+        if (endpoint.isBlank() || token.isBlank()) { toast(ime, "Set endpoint + token in the Thoth Keyboard app"); return }
+        imeRef = ime; connRef = connection
+        macEndpoint = endpoint; macToken = token
+        langLabel = "Hinglish"
+        val m = ThothMacDictation(clock, macRoute, macSink)
+        val rec = MicRecorder { block -> main.post { if (mac === m) { if (ThothPrivacy.isOffline()) m.cancel() else m.onAudio(block) } } }
+        if (!rec.start()) { toast(ime, "Microphone problem \u2014 try again"); return }
+        mac = m; recorder = rec
+        showBar(ime)
+        m.start()
+        stateListener?.invoke(true); keyRedraw?.invoke(); tick()
+    }
+
+    /** Chunks go to the Mac one at a time, in order, off the main thread; replies come back on the main thread. */
+    private val macExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "thoth-stt").apply { isDaemon = true } }
+    private val macHandles = HashSet<ThothStt.Handle>()
+    private val macRoute = object : ThothMacDictation.Route {
+        override fun submit(pcm: ShortArray, done: (ThothMacDictation.Reply) -> Unit) {
+            val h = ThothStt.Handle()
+            synchronized(macHandles) { macHandles.add(h) }
+            val ep = macEndpoint; val tk = macToken
+            macExecutor.execute {
+                val reply = if (h.cancelled) ThothMacDictation.Reply.Offline else ThothStt.transcribe(ep, tk, pcm, h)
+                synchronized(macHandles) { macHandles.remove(h) }
+                main.post { if (!h.cancelled) done(reply) }
+            }
+        }
+        override fun abortAll() {
+            val all = synchronized(macHandles) { macHandles.toList().also { macHandles.clear() } }
+            all.forEach { it.cancel() }
+        }
+    }
+
+    private val macSink = object : ThothMacDictation.Sink {
+        override fun onCommit(text: String) {
+            val ime = imeRef ?: return
+            if (ThothPrivacy.isOffline()) { mac?.cancel(); return }
+            val info = ime.currentInputEditorInfo
+            if (info == null || ThothVoiceLogic.isPasswordField(info.inputType)) { mac?.cancel(); return }
+            val before = ime.currentInputConnection?.getTextBeforeCursor(3, 0) ?: connRef?.getTextBeforeCursor(3, 0)
+            val typed = ThothVoiceLogic.compose(before, text)
+            if (typed.isNotEmpty()) ime.onTextInput(typed)
+        }
+        override fun onNotice(message: String) { imeRef?.let { toast(it, message) } }
+        override fun onStopping() { bar?.dismiss(); bar = null; stateListener?.invoke(false); keyRedraw?.invoke() }
+        override fun onStopRecording() { recorder?.stop(); recorder = null }
+        override fun onFinished(reason: ThothMacDictation.End, message: String?) {
+            val ime = imeRef
+            main.removeCallbacks(tickRunnable)
+            recorder?.stop(); recorder = null
+            mac = null
+            bar?.dismiss(); bar = null; partialView = null; titleView = null
+            stateListener?.invoke(false); keyRedraw?.invoke()
+            if (ime != null && message != null) toast(ime, message)
+        }
+    }
+
+    /** The microphone for the Hinglish path: 16 kHz mono PCM16, 100 ms blocks, read on a helper thread. Memory only. */
+    private class MicRecorder(private val onBlock: (ShortArray) -> Unit) {
+        @Volatile private var running = false
+        private var ar: AudioRecord? = null
+        private var thread: Thread? = null
+
+        @android.annotation.SuppressLint("MissingPermission") // RECORD_AUDIO is checked by the caller before this is created
+        fun start(): Boolean {
+            val min = AudioRecord.getMinBufferSize(ThothStt.SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+            if (min <= 0) return false
+            val rec = try {
+                AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, ThothStt.SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT, maxOf(min, 16_000 * 2))
+            } catch (_: Exception) { return false }
+            if (rec.state != AudioRecord.STATE_INITIALIZED) { try { rec.release() } catch (_: Exception) {}; return false }
+            try { rec.startRecording() } catch (_: Exception) { try { rec.release() } catch (_: Exception) {}; return false }
+            ar = rec; running = true
+            thread = Thread {
+                val buf = ShortArray(1600)
+                while (running) {
+                    val n = try { rec.read(buf, 0, buf.size) } catch (_: Exception) { -1 }
+                    if (n <= 0) { if (!running) break; if (n < 0) break; continue }
+                    if (running) onBlock(buf.copyOf(n))
+                }
+            }.apply { isDaemon = true; name = "thoth-mic"; start() }
+            return true
+        }
+
+        fun stop() {
+            running = false
+            val rec = ar ?: return
+            ar = null
+            try { rec.stop() } catch (_: Exception) {}
+            try { rec.release() } catch (_: Exception) {}
+        }
+    }
 
     // ---------------- platform pieces behind the state machine ----------------
 
@@ -211,6 +326,16 @@ object ThothVoice {
     // ---- elapsed time + pulse (500 ms) ----
     private val tickRunnable = Runnable { tick() }
     private fun tick() {
+        val mm = mac
+        if (mm != null) { // Hinglish: show that chunks are being recognised on the Mac (a status line, never the text)
+            if (!mm.isActive) return
+            pulse = !pulse
+            titleView?.text = ThothVoiceLogic.barTitle(langLabel, mm.elapsedMs)
+            partialView?.text = if (mm.pending > 0) "Recognising on your Mac\u2026" else ""
+            keyRedraw?.invoke()
+            main.postDelayed(tickRunnable, 500)
+            return
+        }
         val m = machine ?: return
         if (!m.isActive) return
         pulse = !pulse

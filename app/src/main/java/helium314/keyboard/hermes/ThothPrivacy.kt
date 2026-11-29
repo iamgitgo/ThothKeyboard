@@ -21,7 +21,7 @@ object ThothPrivacy {
     const val OFFLINE_MESSAGE = "Offline mode is on \u2014 nothing leaves this phone"
     const val NOT_READY_MESSAGE = "Privacy switch not ready \u2014 open the Thoth Keyboard app once"
     /** Voice is recognised by the phone's own speech service; Thoth does not choose or see its address. */
-    const val VOICE_DESTINATION = "Google speech service (set by Android)"
+    const val VOICE_DESTINATION = "Google speech service (set by Android)" // English mic only; the Hinglish mic goes to the Mac (VOICE_HINGLISH row)
     const val NOT_SET = "not set"
 
     enum class Feature(val label: String, val id: String) {
@@ -29,6 +29,7 @@ object ThothPrivacy {
         SEND("Send", "send"),
         MAC_CLIPS("Mac clips", "clips"),
         VOICE("Voice", "voice"),
+        VOICE_HINGLISH("Voice (Hinglish)", "voice_hi"), // Hinglish mic: audio chunks go to YOUR Mac (Whisper), host = the Mac only
         RATES("Currency rates", "rates"), // Tools > Calc: not in the original list, but it is a network path so it is covered too
     }
 
