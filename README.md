@@ -121,3 +121,9 @@ APK `ThothKeyboard-buildD-debug.apk` (same debug key as v2a-v2d, `adb install -r
 - Emoji/clipboard bottom row: v2d padding did nothing (panel measures itself to a fixed height). v2e lifts `bottom_row_keyboard` by 40dp (minus nav inset) when the IME window reaches the screen bottom. Verified dark + light on S26: ABC, Back, Tools/Snippets/Send strips close on Back.
 - Mic: RECORD_AUDIO prompt works, Listening bar + system mic indicator show, Google recognizer starts (approach a). Password field: "Voice typing is off in password fields". Spoken-text insertion still needs a human voice test (nobody could speak to the phone).
 - Screenshots: shots/d/. APK: ThothKeyboard-v2e-debug.apk.
+
+### Build D on the S26 (11-29, `shots/d-final/`)
+Verified on the phone (one block, `adb install -r`, token + settings kept): custom mode created in Settings and used (pin, AI row chip, rewrite, Replace: `12`, `14`, `17`); privacy panel with per-feature host + calls today (`02`, `30`; the AI rewrite counter went 0 -> 1); kill switch ON (`31`, `39`) with the AI pill greyed to one-line "AI off" (`37`) and the tap message "Offline mode is on" (`34`); space-bar long-press toggles English <-> Hinglish both ways (`19`..`23`, `42`); Hinglish suggestions lead with roman Hindi (`27` kya haa -> haan, haal; `28` mujhe pat -> pata).
+Bugs found on the phone and fixed in commit `8bafca2`: (1) debug builds never showed "Hinglish" on the space bar (the debug-info branch won); (2) "AI off" wrapped to two lines; (3) roman-Hindi prefixes were autocorrected to English words in Hinglish mode.
+Left as found: offline mode OFF, language English. A test mode "Pirate" (pinned in slot 2, replaced "Shorter") is still in Settings; delete it there if you do not want it.
+Not verified: mic speech insertion (nobody could speak to the phone), Telegram profile, Gboard side-by-side, clipboard panel, light-mode of the new screens, a real long-press by finger (adb long-press used).
