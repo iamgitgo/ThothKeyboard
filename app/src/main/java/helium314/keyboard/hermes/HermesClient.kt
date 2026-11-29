@@ -42,12 +42,31 @@ object HermesClient {
     private const val CONNECT_TIMEOUT_MS = 8_000
 
     /** Blocking call: run OFF the main thread. Never logs text. Throws [HermesException] ("Cancelled" if [call] was cancelled). */
-    fun rewrite(endpoint: String, token: String, text: String, mode: HermesMode, call: HermesCall? = null): String {
+    fun rewrite(endpoint: String, token: String, text: String, mode: HermesMode, call: HermesCall? = null): String =
+        rewrite(endpoint, token, text, ModeRef.Builtin(mode), call)
+
+    /** JSON body for /v1/rewrite. Custom modes send mode "custom" + a length-capped custom_instruction; built-ins send no instruction. */
+    fun requestBody(text: String, mode: ModeRef): String {
+        // kotlinx json (not org.json) so this stays unit-testable on the plain JVM
+        val m = linkedMapOf<String, kotlinx.serialization.json.JsonElement>("text" to kotlinx.serialization.json.JsonPrimitive(text))
+        when (mode) {
+            is ModeRef.Builtin -> m["mode"] = kotlinx.serialization.json.JsonPrimitive(mode.mode.wire)
+            is ModeRef.Custom -> {
+                m["mode"] = kotlinx.serialization.json.JsonPrimitive(CustomModes.WIRE)
+                m["custom_instruction"] = kotlinx.serialization.json.JsonPrimitive(CustomModes.clean(mode.mode.instruction, CustomModes.MAX_INSTRUCTION))
+            }
+        }
+        return kotlinx.serialization.json.JsonObject(m).toString()
+    }
+
+    fun rewrite(endpoint: String, token: String, text: String, mode: ModeRef, call: HermesCall? = null): String {
         if (endpoint.isBlank() || token.isBlank()) throw HermesException("Set endpoint + token in the Thoth Keyboard app")
+        val priv = ThothPrivacy.begin(ThothPrivacy.Feature.AI_REWRITE) // kill switch gate + today's count (no text)
         val conn = try {
             URL("$endpoint/v1/rewrite").openConnection() as HttpURLConnection
-        } catch (_: Exception) { throw HermesException("Bad endpoint URL") }
+        } catch (_: Exception) { priv.end(); throw HermesException("Bad endpoint URL") }
         try {
+            priv.abortWith { Thread { try { conn.disconnect() } catch (_: Exception) {} }.start() } // kill switch cuts the socket
             call?.conn = conn
             if (call?.cancelled == true) throw HermesException(HermesErrors.CANCELLED)
             conn.connectTimeout = CONNECT_TIMEOUT_MS
@@ -56,18 +75,21 @@ object HermesClient {
             conn.doOutput = true
             conn.setRequestProperty("Authorization", "Bearer $token")
             conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
-            val body = JSONObject().put("text", text).put("mode", mode.wire).toString().toByteArray()
+            val body = requestBody(text, mode).toByteArray()
             conn.outputStream.use { it.write(body) }
             val code = conn.responseCode
+            priv.ensureOnline()
             if (code != 200) throw HermesException(HermesErrors.fromHttp(code))
             val res = conn.inputStream.bufferedReader().use { it.readText() }
+            priv.ensureOnline()
             return JSONObject(res).optString("result").ifBlank { throw HermesException("Empty reply") }
         } catch (e: HermesException) { throw e
         } catch (e: Exception) {
+            if (ThothPrivacy.isOffline()) throw HermesException(ThothPrivacy.OFFLINE_MESSAGE)
             if (call?.cancelled == true) throw HermesException(HermesErrors.CANCELLED)
             throw HermesException(HermesErrors.fromException(e))
         }
-        finally { conn.disconnect() }
+        finally { priv.end(); conn.disconnect() }
     }
 
     /** Password, numeric-password, visible-password and e-mail fields: AI key stays disabled. */

@@ -37,6 +37,17 @@ object HermesSettings {
     fun pinned(c: Context): List<HermesMode> = HermesPins.parse(prefs(c).getString("pinned_modes", null))
     fun setPinned(c: Context, modes: List<HermesMode>) = prefs(c).edit { putString("pinned_modes", HermesPins.serialize(HermesPins.parse(HermesPins.serialize(modes)))) }
 
+    /** Build D: user-defined rewrite modes, stored on the device only (JSON in these private prefs). First run = the 3 seeds. */
+    fun customModes(c: Context): List<CustomMode> = CustomModes.parse(prefs(c).getString("custom_modes", null))
+    fun setCustomModes(c: Context, list: List<CustomMode>) = prefs(c).edit { putString("custom_modes", CustomModes.serialize(list)) }
+
+    /** Pinned strip entries (built-in or custom). Same preference as [pinned]; old values keep working. */
+    fun pinnedRefs(c: Context): List<ModeRef> = HermesPins.parseRefs(prefs(c).getString("pinned_modes", null), customModes(c))
+    fun setPinnedRefs(c: Context, refs: List<ModeRef>) {
+        val customs = customModes(c)
+        prefs(c).edit { putString("pinned_modes", HermesPins.serializeRefs(HermesPins.parseRefs(HermesPins.serializeRefs(refs), customs))) }
+    }
+
     fun hasToken(c: Context) = prefs(c).contains(KEY_TOKEN)
 
     fun setToken(c: Context, token: String) {

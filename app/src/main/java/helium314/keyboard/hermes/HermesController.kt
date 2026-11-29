@@ -49,7 +49,7 @@ object HermesController {
     private var statusText = ""
 
     // v2: in-flight request (cancellable), result waiting in the preview bar, preview/undo bar window (memory only, never logged)
-    private class Pending(val sent: String, val out: String, val wasSelection: Boolean, val fromClipboard: Boolean, val mode: HermesMode)
+    private class Pending(val sent: String, val out: String, val wasSelection: Boolean, val fromClipboard: Boolean, val mode: ModeRef)
     private var call: HermesCall? = null
     private var pending: Pending? = null
     private var barPopup: PopupWindow? = null
@@ -61,7 +61,14 @@ object HermesController {
     private var undoOriginal: String? = null
     private var undoResult: String? = null
 
-    fun setAnchor(v: View) { anchor = WeakReference(v) }
+    fun setAnchor(v: View) { anchor = WeakReference(v); ThothPrivacy.attach(v.context) }
+
+    /** Kill switch preflight for every tap that would use the network: shows the offline message and returns true. */
+    private fun offlineBlock(): Boolean {
+        if (!ThothPrivacy.isOffline()) return false
+        setBusy(false, ThothPrivacy.OFFLINE_MESSAGE)
+        return true
+    }
     fun anchorView(): View? = anchor?.get()
 
     /** True while one of our rows (Tools / Snippets / Send / ...) is open; used by the Back gesture handler. */
@@ -109,6 +116,9 @@ object HermesController {
         armed = null
         profile = AppProfile.forPackage(ime.currentInputEditorInfo?.packageName)
         if (isBlocked(ime)) { statusText = HermesErrors.BLOCKED; showPopup(view, ime, connection, false); return }
+        if (ThothPrivacy.isOffline() && (start == Page.MAIN || start == Page.SEND)) { // kill switch: AI + Send rows are network only
+            statusText = ThothPrivacy.OFFLINE_MESSAGE; showPopup(view, ime, connection, false); return
+        }
         statusText = when {
             start != Page.MAIN -> ""
             profile == AppProfile.DEFAULT -> "Pick a mode \u2014 tap sends this text to Hermes"
@@ -218,13 +228,13 @@ object HermesController {
             r.addView(b); buttons += b
         }
         fun go(p: Page) { page = p; armed = null; render(view, ime, connection, enabled); scrollRef?.scrollTo(0, 0) }
-        fun modes(list: List<HermesMode>) = list.forEach { m ->
-            add(m.label, accent = m == HermesSettings.defaultMode(view.context)) { run(view, ime, connection, m) }
+        fun modes(list: List<ModeRef>) = list.forEach { m ->
+            add(m.label, accent = m.builtin != null && m.builtin == HermesSettings.defaultMode(view.context)) { run(view, ime, connection, m) }
         }
         if (enabled) when (page) {
             Page.MAIN -> {
                 // v2b: AI row = pinned modes first, More after. Tools / Send / Mac / per-app extras live in the icon strip + ... menu.
-                modes(HermesPins.mainModes(HermesSettings.pinned(view.context), profile))
+                modes(HermesPins.mainRefs(HermesSettings.pinnedRefs(view.context), profile))
                 add("More \u25B8") { go(Page.MORE) }
                 if (undoOriginal != null) add("Undo") { undo(ime, connection) }
             }
@@ -240,7 +250,7 @@ object HermesController {
             }
             Page.MORE -> {
                 add("\u25C2 Back") { go(backTarget(Page.MORE) ?: Page.MAIN) }
-                modes(HermesPins.moreModes(HermesPins.mainModes(HermesSettings.pinned(view.context), profile)))
+                modes(HermesPins.moreRefs(HermesPins.mainRefs(HermesSettings.pinnedRefs(view.context), profile), HermesSettings.customModes(view.context)))
                 if (undoOriginal != null) add("Undo") { undo(ime, connection) }
             }
             Page.TOOLS -> {
@@ -323,18 +333,19 @@ object HermesController {
         (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)?.primaryClip
             ?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(ctx)?.toString()?.takeIf { it.isNotBlank() }
 
-    private fun run(view: View, ime: LatinIME, connection: RichInputConnection, mode: HermesMode) {
+    private fun run(view: View, ime: LatinIME, connection: RichInputConnection, mode: ModeRef) {
         if (busy) return
+        if (offlineBlock()) return
         if (isBlocked(ime)) { setBusy(false, HermesErrors.BLOCKED); return }
         var read = readText(ime, connection)
         var fromClipboard = false
-        if (read == null && mode == HermesMode.REPLY) {
+        if (read == null && mode.builtin == HermesMode.REPLY) {
             // empty field: Reply uses the copied message (only because the user tapped Reply)
             clipboardText(view.context)?.take(MAX_CHARS)?.let { read = Triple(it, false, 0 to 0); fromClipboard = true }
         }
         val r = read
         if (r == null) {
-            setBusy(false, if (mode == HermesMode.REPLY) "Copy the message first (or paste it here)" else HermesErrors.EMPTY)
+            setBusy(false, if (mode.builtin == HermesMode.REPLY) "Copy the message first (or paste it here)" else HermesErrors.EMPTY)
             return
         }
         val (text, wasSelection, _) = r
@@ -361,7 +372,7 @@ object HermesController {
     }
 
     private fun onResult(view: View, ime: LatinIME, connection: RichInputConnection, sent: String, wasSelection: Boolean,
-                         fromClipboard: Boolean, mode: HermesMode, result: Result<String>) {
+                         fromClipboard: Boolean, mode: ModeRef, result: Result<String>) {
         if (popup == null) { busy = false; return } // user closed it / switched field: drop silently
         val out = result.getOrNull()
         if (out == null) { setBusy(false, result.exceptionOrNull()?.message ?: "Failed"); return }
@@ -551,6 +562,7 @@ object HermesController {
         connection.finishComposingText()
         val before = connection.getTextBeforeCursor(200, 0)?.toString() ?: ""
         HermesTools.findCurrency(before)?.let { (matched, parts) ->
+            if (offlineBlock()) return
             val ctx = view.context.applicationContext
             val endpoint = HermesSettings.endpoint(ctx); val token = HermesSettings.token(ctx) ?: ""
             setBusy(true, "Getting rates\u2026")
@@ -597,6 +609,7 @@ object HermesController {
     /** Runs [work] off the main thread with the endpoint+token; shows [okText] (or the server's message). */
     private fun netTask(view: View, busyText: String, work: (String, String) -> String) {
         if (busy) return
+        if (offlineBlock()) return
         val ctx = view.context.applicationContext
         val endpoint = HermesSettings.endpoint(ctx)
         val token = HermesSettings.token(ctx)
@@ -628,6 +641,7 @@ object HermesController {
 
     private fun fetchMacClips(view: View, ime: LatinIME, connection: RichInputConnection) {
         if (busy) return
+        if (offlineBlock()) return
         val ctx = view.context.applicationContext
         val endpoint = HermesSettings.endpoint(ctx); val token = HermesSettings.token(ctx)
         if (endpoint.isBlank() || token.isNullOrBlank()) { setBusy(false, "Set endpoint + token in the Thoth Keyboard app"); return }

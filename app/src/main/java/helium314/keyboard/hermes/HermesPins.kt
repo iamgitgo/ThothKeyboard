@@ -24,6 +24,33 @@ object HermesPins {
     /** Modes shown in the More page: everything that is not already on the main strip. */
     fun moreModes(onMain: Collection<HermesMode>): List<HermesMode> = HermesMode.entries.filter { it !in onMain }
 
+    // ---- build D: pins that may also point at custom modes (token "c:<id>") ----
+
+    /** Like [parse] but tokens can be built-in names or "c:<id>" of an existing custom mode. Unknown / deleted ones are dropped. */
+    fun parseRefs(raw: String?, customs: List<CustomMode>): List<ModeRef> {
+        val picked = (raw ?: "").split(',').mapNotNull { t -> resolve(t.trim(), customs) }.distinctBy { it.key }
+        val out = picked.take(COUNT).toMutableList()
+        for (d in DEFAULT) if (out.size < COUNT && out.none { it.key == d.name }) out += ModeRef.Builtin(d)
+        return out
+    }
+
+    fun serializeRefs(refs: List<ModeRef>): String = refs.joinToString(",") { it.key }
+
+    fun resolve(token: String, customs: List<CustomMode>): ModeRef? =
+        if (token.startsWith(CustomModes.PIN_PREFIX)) customs.firstOrNull { CustomModes.PIN_PREFIX + it.id == token }?.let { ModeRef.Custom(it) }
+        else HermesMode.entries.firstOrNull { it.name == token }?.let { ModeRef.Builtin(it) }
+
+    /** Everything that can be picked: built-ins first, then custom modes in their saved order. */
+    fun allRefs(customs: List<CustomMode>): List<ModeRef> = HermesMode.entries.map { ModeRef.Builtin(it) } + customs.map { ModeRef.Custom(it) }
+
+    fun moreRefs(onMain: Collection<ModeRef>, customs: List<CustomMode>): List<ModeRef> =
+        allRefs(customs).filter { r -> onMain.none { it.key == r.key } }
+
+    fun mainRefs(pinned: List<ModeRef>, profile: AppProfile): List<ModeRef> {
+        val lead = profile.modes.firstOrNull { it == HermesMode.REPLY && pinned.none { p -> p.builtin == it } }
+        return listOfNotNull(lead?.let { ModeRef.Builtin(it) }) + pinned
+    }
+
     /** Main strip order: optional profile lead chip (Reply for me in chat apps), then the pinned modes. */
     fun mainModes(pinned: List<HermesMode>, profile: AppProfile): List<HermesMode> {
         val lead = profile.modes.firstOrNull { it == HermesMode.REPLY && it !in pinned }

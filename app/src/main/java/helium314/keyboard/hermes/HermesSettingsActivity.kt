@@ -37,6 +37,7 @@ class HermesSettingsActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        ThothPrivacy.attach(this) // the test-connection button goes through the kill switch too
         val pad = (16 * resources.displayMetrics.density).toInt()
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad * 2, pad, pad) }
         fun label(t: String) = TextView(this).apply { text = t; textSize = 14f; setPadding(0, pad, 0, 4) }
@@ -69,6 +70,11 @@ class HermesSettingsActivity : Activity() {
         val tryField = EditText(this).apply { hint = "Try the keyboard here"; setSingleLine() }
         col.addView(tryField)
 
+        col.addView(Button(this).apply {
+            text = "Network privacy + offline switch"
+            setOnClickListener { startActivity(android.content.Intent(context, ThothPrivacyActivity::class.java)) }
+        })
+
         col.addView(label("Endpoint URL (Hermes keyboard route, Tailscale)"))
         val endpoint = EditText(this).apply {
             setText(HermesSettings.endpoint(context)); hint = "http://100.x.x.x:8651"
@@ -93,13 +99,82 @@ class HermesSettingsActivity : Activity() {
         }
         col.addView(spinner)
 
-        col.addView(label("Pinned modes \u2014 always on the main strip (the rest live under More)"))
-        val pinSpinners = HermesSettings.pinned(this).map { cur ->
-            Spinner(this).apply {
-                adapter = ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item, modes.map { it.label })
-                setSelection(modes.indexOf(cur))
-            }.also { col.addView(it) }
+        // ---- build D: my rewrite modes (name + instruction), stored on this phone only ----
+        var customs = HermesSettings.customModes(this)
+        val nameFields = mutableMapOf<String, EditText>()
+        val instrFields = mutableMapOf<String, EditText>()
+        val pinBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val listBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        /** Copies what is typed in the rows back into [customs] (blank name / instruction keeps the old value). */
+        fun syncCustoms() {
+            customs.forEach { m ->
+                val n = nameFields[m.id]?.text?.toString() ?: return@forEach
+                val i = instrFields[m.id]?.text?.toString() ?: return@forEach
+                customs = CustomModes.update(customs, m.id, n, i)
+            }
         }
+        var pinSpinners = listOf<Spinner>()
+        fun rebuildPins(selectedKeys: List<String>) {
+            pinBox.removeAllViews()
+            val all = HermesPins.allRefs(customs)
+            val picked = HermesPins.parseRefs(selectedKeys.joinToString(","), customs)
+            pinSpinners = picked.map { cur ->
+                Spinner(this).apply {
+                    adapter = ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item, all.map { it.label })
+                    setSelection(all.indexOfFirst { it.key == cur.key }.coerceAtLeast(0))
+                }.also { pinBox.addView(it) }
+            }
+        }
+        fun pickedKeys(): List<String> {
+            val all = HermesPins.allRefs(customs)
+            return pinSpinners.map { all.getOrNull(it.selectedItemPosition)?.key ?: "" }
+        }
+        fun rebuildList() {
+            listBox.removeAllViews(); nameFields.clear(); instrFields.clear()
+            customs.forEachIndexed { idx, m ->
+                val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, pad / 2, 0, pad / 2) }
+                val nf = EditText(this).apply { setText(m.name); hint = "Name (on the key)"; setSingleLine(); filters = arrayOf(android.text.InputFilter.LengthFilter(CustomModes.MAX_NAME)) }
+                val inf = EditText(this).apply {
+                    setText(m.instruction); hint = "Instruction: how Hermes should rewrite"
+                    inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                    minLines = 2; gravity = android.view.Gravity.TOP
+                    filters = arrayOf(android.text.InputFilter.LengthFilter(CustomModes.MAX_INSTRUCTION))
+                }
+                nameFields[m.id] = nf; instrFields[m.id] = inf
+                card.addView(nf); card.addView(inf)
+                val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                // f may return new pinned keys (null = keep the current picks)
+                fun act(t: String, enabled: Boolean = true, f: (List<String>) -> List<String>?) = Button(this).apply {
+                    text = t; isEnabled = enabled
+                    setOnClickListener { syncCustoms(); val k = pickedKeys(); val nk = f(k) ?: k; rebuildList(); rebuildPins(nk) }
+                }.also { bar.addView(it) }
+                act("\u25B2", idx > 0) { customs = CustomModes.move(customs, m.id, -1); null }
+                act("\u25BC", idx < customs.size - 1) { customs = CustomModes.move(customs, m.id, +1); null }
+                act("Pin") { k -> // pin = take the last pinned slot (change any slot in the pinned list below)
+                    val key = CustomModes.PIN_PREFIX + m.id
+                    if (key in k) k else k.dropLast(1) + key
+                }
+                act("Delete") { customs = CustomModes.delete(customs, m.id); null }
+                card.addView(bar)
+                listBox.addView(card)
+            }
+        }
+        col.addView(label("My rewrite modes \u2014 name + instruction. Add, edit, reorder, delete; pin them below. Saved on this phone only. " +
+            "The instruction is only guidance for the rewrite (max ${CustomModes.MAX_INSTRUCTION} characters); it can't make Hermes run anything."))
+        col.addView(listBox)
+        col.addView(Button(this).apply {
+            text = "+ Add mode"
+            isEnabled = true
+            setOnClickListener {
+                syncCustoms(); val k = pickedKeys()
+                if (customs.size < CustomModes.MAX_COUNT) customs = customs + CustomMode(CustomModes.newId(customs), "New mode", "Rewrite this to ")
+                rebuildList(); rebuildPins(k)
+            }
+        })
+
+        col.addView(label("Pinned modes \u2014 always on the main strip (the rest live under More). Your own modes are in this list too."))
+        col.addView(pinBox)
+        rebuildList(); rebuildPins(HermesSettings.pinnedRefs(this).map { it.key })
         val preview = android.widget.CheckBox(this).apply {
             text = "Preview before replacing (show the result in a bar first)"
             isChecked = HermesSettings.previewBeforeReplace(context)
@@ -133,7 +208,9 @@ class HermesSettingsActivity : Activity() {
             HermesSettings.setDefaultMode(this, modes[spinner.selectedItemPosition])
             HermesSnippets.save(this, snippets.text.toString())
             HermesSettings.setPreviewBeforeReplace(this, preview.isChecked)
-            HermesSettings.setPinned(this, pinSpinners.map { modes[it.selectedItemPosition] })
+            syncCustoms()
+            HermesSettings.setCustomModes(this, customs)
+            HermesSettings.setPinnedRefs(this, HermesPins.parseRefs(pickedKeys().joinToString(","), customs))
             onResume()
         }
         col.addView(Button(this).apply {
