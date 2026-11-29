@@ -374,8 +374,13 @@ object HermesController {
     private fun onResult(view: View, ime: LatinIME, connection: RichInputConnection, sent: String, wasSelection: Boolean,
                          fromClipboard: Boolean, mode: ModeRef, result: Result<String>) {
         if (popup == null) { busy = false; return } // user closed it / switched field: drop silently
-        val out = result.getOrNull()
+        var out = result.getOrNull()
         if (out == null) { setBusy(false, result.exceptionOrNull()?.message ?: "Failed"); return }
+        // Amit 11-29: no Devanagari ever. If the model answered in Devanagari for roman input, convert on device or refuse.
+        if (ThothRoman.containsDevanagari(out) && !ThothRoman.containsDevanagari(sent)) {
+            out = ThothRoman.toRoman(out).text
+            if (out == null) { setBusy(false, "The AI answered in Devanagari \u2014 not inserted. Try again."); return }
+        }
         if (HermesSettings.previewBeforeReplace(view.context)) {
             // v2: hold the result in memory and show it above the keys; the field is untouched until Replace
             pending = Pending(sent, out, wasSelection, fromClipboard, mode)

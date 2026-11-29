@@ -312,6 +312,12 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
         mPopupKeysKeyboardCache.clear();
 
         mSpaceKey = keyboard.getKey(Constants.CODE_SPACE);
+        // Thoth v2f: bottom-row mic key redraws (red, pulsing) while dictation listens
+        final Key thothMicKey = keyboard.getKey(KeyCode.HERMES_MIC);
+        helium314.keyboard.hermes.ThothVoice.INSTANCE.setKeyRedraw(() -> {
+            post(() -> invalidateKey(thothMicKey));
+            return kotlin.Unit.INSTANCE;
+        });
         // Thoth: redraw the space bar label right after the English <-> Hinglish switch (full opacity, then the normal fade)
         helium314.keyboard.hermes.ThothLang.INSTANCE.setOnModeChanged(() -> {
             post(() -> {

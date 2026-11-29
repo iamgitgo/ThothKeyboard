@@ -25,9 +25,49 @@ class ThothVoiceLogicTest {
         assertFalse(ThothVoiceLogic.isPasswordField(InputType.TYPE_CLASS_PHONE))
     }
 
-    @Test fun languagesToggleBetweenEnglishIndiaAndHindi() {
-        assertEquals(ThothVoiceLogic.Lang.HI_IN, ThothVoiceLogic.Lang.EN_IN.next())
-        assertEquals(ThothVoiceLogic.Lang.EN_IN, ThothVoiceLogic.Lang.HI_IN.next())
+    @Test fun bothToggleStatesUseEnglishIndiaRoman() {
+        // Amit 11-29: no Devanagari ever, so English AND Hinglish listen as en-IN; hi-IN only via the hidden experimental switch
+        assertEquals("en-IN", ThothVoiceLogic.recognitionLang(hinglishToggle = false, experimentalHindi = false).tag)
+        assertEquals("en-IN", ThothVoiceLogic.recognitionLang(hinglishToggle = true, experimentalHindi = false).tag)
+        assertEquals("en-IN", ThothVoiceLogic.recognitionLang(hinglishToggle = false, experimentalHindi = true).tag)
+        assertEquals("hi-IN", ThothVoiceLogic.recognitionLang(hinglishToggle = true, experimentalHindi = true).tag)
+    }
+
+    @Test fun composeSpacingAndCapitals() {
+        // first sentence in an empty field is capitalised, no punctuation added
+        assertEquals("Hello there", ThothVoiceLogic.compose("", "hello there"))
+        assertEquals("Hello there", ThothVoiceLogic.compose(null, "hello there"))
+        // after . ? ! a capital and one space
+        assertEquals(" Next one", ThothVoiceLogic.compose("e.", "next one"))
+        assertEquals(" Next one", ThothVoiceLogic.compose("e?", "next one"))
+        assertEquals(" Next one", ThothVoiceLogic.compose("e!", "next one"))
+        assertEquals("Next one", ThothVoiceLogic.compose("e. ", "next one"))
+        assertEquals("Next one", ThothVoiceLogic.compose("a\n", "next one"))
+        // no terminal punctuation before: keep what the recogniser returned, one space
+        assertEquals(" kal milte hain", ThothVoiceLogic.compose("hello", "kal milte hain"))
+        assertEquals(" Kal milte hain", ThothVoiceLogic.compose("hello", "Kal milte hain"))
+        assertEquals("kal milte hain", ThothVoiceLogic.compose("hello ", "kal milte hain"))
+        // never invents punctuation, never replaces
+        assertEquals(" ok", ThothVoiceLogic.compose("x", "  ok  "))
+        assertEquals("", ThothVoiceLogic.compose("x", "   "))
+    }
+
+    @Test fun pickResultPrefersRomanAlternativeAndNeverReturnsDevanagari() {
+        assertEquals("kal milte hain", ThothVoiceLogic.pickResult(listOf("\u0915\u0932 \u092E\u093F\u0932\u0924\u0947 \u0939\u0948\u0902", "kal milte hain")).text)
+        assertEquals("kal milte hain", ThothVoiceLogic.pickResult(listOf("\u0915\u0932 \u092E\u093F\u0932\u0924\u0947 \u0939\u0948\u0902")).text)
+        val bad = ThothVoiceLogic.pickResult(listOf("\u0938\u0902\u0938\u094D\u0915\u0943\u0924\u093F\u0915 \u0935\u093F\u0935\u093F\u0927\u0924\u093E \u0905\u0928\u0941\u092D\u0935"))
+        assertNull(bad.text); assertTrue(bad.droppedDevanagari)
+        assertNull(ThothVoiceLogic.pickResult(listOf("", " ")).text)
+        assertNull(ThothVoiceLogic.pickResult(null).text)
+    }
+
+    @Test fun barTitleShowsStateLanguageAndElapsed() {
+        assertEquals("Listening\u2026 Hinglish  \u00B7  0:07", ThothVoiceLogic.barTitle("Hinglish", 7_400))
+        assertEquals("1:05", ThothVoiceLogic.formatElapsed(65_000))
+        assertTrue(ThothVoiceLogic.STOP_HINT.contains("mic"))
+    }
+
+    @Test fun languageTagLookup() {
         assertEquals("en-IN", ThothVoiceLogic.Lang.fromTag(null).tag)
         assertEquals("hi-IN", ThothVoiceLogic.Lang.fromTag("hi-IN").tag)
         assertEquals("en-IN", ThothVoiceLogic.Lang.fromTag("garbage").tag)
@@ -49,8 +89,10 @@ class ThothVoiceLogicTest {
     }
 
     @Test fun limitsAreSane() {
-        assertEquals(60_000L, ThothVoiceLogic.MAX_LISTEN_MS)
-        assertTrue(ThothVoiceLogic.SILENCE_MS in 1_000L..5_000L)
+        assertEquals(300_000L, ThothVoiceLogic.MAX_LISTEN_MS)   // 5 minute hard cap
+        assertEquals(20_000L, ThothVoiceLogic.IDLE_CAP_MS)      // 20 s without any speech
+        assertTrue(ThothVoiceLogic.SILENCE_MS in 2_500L..3_500L)
+        assertEquals(150L, ThothVoiceLogic.RESTART_DELAY_MS)
     }
 
     @Test fun errorMessagesAreHumanAndNeverEchoSpeech() {

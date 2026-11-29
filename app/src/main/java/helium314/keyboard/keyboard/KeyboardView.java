@@ -343,9 +343,32 @@ public class KeyboardView extends View {
                     mKeyBackground, mFunctionalKeyBackground, mSpacebarBackground, mActionKeyBackground);
             onDrawKeyBackground(key, canvas, background);
         }
+        if (key.getCode() == KeyCode.HERMES_MIC && helium314.keyboard.hermes.ThothVoice.INSTANCE.isListening()) {
+            // Thoth v2f: the bottom-row mic key is filled red and pulses while dictation listens
+            drawMicActive(key, canvas);
+            canvas.translate(-keyDrawX, -keyDrawY);
+            return;
+        }
         onDrawKeyTopVisuals(key, canvas, paint, params);
 
         canvas.translate(-keyDrawX, -keyDrawY);
+    }
+
+    private Drawable mMicIcon;
+    private final Paint mMicPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+    private void drawMicActive(@NonNull final Key key, @NonNull final Canvas canvas) {
+        final float d = getResources().getDisplayMetrics().density;
+        final float inset = 1.5f * d;
+        mMicPaint.setColor(0xFFE53935);
+        mMicPaint.setAlpha(helium314.keyboard.hermes.ThothVoice.INSTANCE.getPulseOn() ? 255 : 190);
+        canvas.drawRoundRect(inset, inset, key.getDrawWidth() - inset, key.getHeight() - inset, 8 * d, 8 * d, mMicPaint);
+        if (mMicIcon == null) mMicIcon = getContext().getDrawable(R.drawable.thoth_ic_mic).mutate();
+        final int size = (int) (Math.min(key.getDrawWidth(), key.getHeight()) * 0.5f);
+        final int left = (key.getDrawWidth() - size) / 2, top = (key.getHeight() - size) / 2;
+        mMicIcon.setBounds(left, top, left + size, top + size);
+        mMicIcon.setColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN);
+        mMicIcon.draw(canvas);
     }
 
     // Draw key background.

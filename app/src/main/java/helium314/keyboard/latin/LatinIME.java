@@ -776,6 +776,7 @@ public class LatinIME extends InputMethodService implements
         helium314.keyboard.hermes.SeedDictionary.INSTANCE.importOnce(this);
         helium314.keyboard.hermes.MyWords.INSTANCE.init(this);
         helium314.keyboard.hermes.ThothLang.INSTANCE.init(this);
+        helium314.keyboard.hermes.ThothVoice.INSTANCE.restoreBeepIfStale(this); // v2f: never leave the notification stream muted after a crash
 
         setGestureDataGatheringMode(editorInfo, restarting);
 

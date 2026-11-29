@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -26,49 +27,50 @@ import helium314.keyboard.latin.RichInputConnection
 import helium314.keyboard.latin.utils.prefs
 
 /**
- * v2 build C: dictation mic key ("Mic" in the icon strip). Approach (a): Android SpeechRecognizer in the keyboard,
- * text typed at the cursor. If no recogniser exists on the phone it falls back to approach (b): HeliBoard's built-in
- * voice key, which switches to the system voice-typing keyboard.
+ * Dictation mic (strip icon + bottom-right key). Approach (a): Android SpeechRecognizer in the keyboard, text typed at
+ * the cursor. If no recogniser exists on the phone it falls back to approach (b): HeliBoard's built-in voice key.
  *
- * Rules: records only after a tap, tap again = stop, auto-stop after ~2.5 s of silence or 60 s, never in password
- * fields, a visible listening bar + red pulsing mic while it runs. Audio and text are never stored or logged
- * (the recogniser is Google's own service; nothing goes through Hermes or the Mac).
+ * v2f: CONTINUOUS. A tap opens a session that stays open across pauses and sentences ([ThothDictation] restarts the
+ * recogniser after every utterance) until the next tap, ~20 s without speech, or 5 minutes. Final results are typed at
+ * the cursor with one space between sentences and a capital after . ? !; partials only show in the bar.
+ *
+ * Rules: records only after a tap, never in password fields, no audio or text is stored or logged (the recogniser is
+ * Google's own service; nothing goes through Hermes or the Mac), kill switch blocks it, never types Devanagari.
  */
 object ThothVoice {
-    private const val PREF_LANG = "thoth_voice_lang"
+    private const val PREF_EXPERIMENTAL_HI = "thoth_voice_experimental_hi" // hidden: measure hi-IN, never the default
+    private const val PREF_BEEP_MUTED = "thoth_voice_beep_muted"
     private val main = Handler(Looper.getMainLooper())
 
+    private var machine: ThothDictation? = null
     private var recognizer: SpeechRecognizer? = null
+    private var intent: Intent? = null
     private var bar: PopupWindow? = null
     private var partialView: TextView? = null
     private var titleView: TextView? = null
     private var imeRef: LatinIME? = null
     private var connRef: RichInputConnection? = null
-    private var stopping = false
     private var voiceCall: ThothPrivacy.Call? = null
+    private var langLabel = "English"
+    private var beepMuted = false
+    private var pulse = false
 
     /** Strip icon listens here to turn red / pulse. Set by [ThothIconStrip]. */
     var stateListener: ((Boolean) -> Unit)? = null
+    /** The bottom-row mic key redraws itself (active state) when this fires. Set by MainKeyboardView. */
+    var keyRedraw: (() -> Unit)? = null
 
-    val isListening get() = recognizer != null
+    /** True from the start tap until the stop tap (the stop is instant: after it this is false at once). */
+    val isListening get() = machine?.isActive == true
 
-    fun language(ctx: Context) = ThothVoiceLogic.Lang.fromTag(ctx.prefs().getString(PREF_LANG, null))
+    /** Pulse phase for the key animation (flips every 500 ms while listening). */
+    val pulseOn get() = pulse
 
     /** Mic icon tap: start, or stop when already listening. */
     fun onMicKey(ime: LatinIME, connection: RichInputConnection) {
         if (isListening) { stop(); return }
+        machine?.cancel() // a stop that is still waiting for its last result: close it, then start fresh
         start(ime, connection)
-    }
-
-    /** Language chip in the listening bar: flip English (India) <-> Hindi and listen again with the new language. */
-    private fun switchLanguage() {
-        val ime = imeRef ?: return
-        val conn = connRef ?: return
-        val next = language(ime).next()
-        ime.prefs().edit().putString(PREF_LANG, next.tag).apply()
-        finish()
-        toast(ime, "Voice language: ${next.hint}")
-        start(ime, conn)
     }
 
     private fun toast(ctx: Context, msg: String) {
@@ -76,6 +78,7 @@ object ThothVoice {
     }
 
     private fun start(ime: LatinIME, connection: RichInputConnection) {
+        restoreBeepIfStale(ime)
         val info = ime.currentInputEditorInfo
         if (info == null || ThothVoiceLogic.isPasswordField(info.inputType)) {
             toast(ime, "Voice typing is off in password fields"); return
@@ -83,10 +86,7 @@ object ThothVoice {
         ThothPrivacy.attach(ime)
         if (ThothPrivacy.isOffline()) { toast(ime, ThothPrivacy.OFFLINE_MESSAGE); return } // kill switch: no mic, no recogniser, no voice-keyboard fallback
         if (Build.VERSION.SDK_INT >= 23 && ime.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            // first run: a clear explanation screen, then Android's own permission dialog
-            val i = Intent(ime, ThothMicPermissionActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            try { ime.startActivity(i) } catch (_: Exception) { toast(ime, "Allow the microphone for Thoth Keyboard in Settings > Apps") }
-            return
+            openPermissionScreen(ime); return
         }
         if (!SpeechRecognizer.isRecognitionAvailable(ime)) {
             // approach (b): the system voice-typing keyboard
@@ -96,96 +96,162 @@ object ThothVoice {
             return
         }
         val pc = try { ThothPrivacy.begin(ThothPrivacy.Feature.VOICE) } catch (e: HermesException) { toast(ime, e.message ?: ThothPrivacy.OFFLINE_MESSAGE); return }
-        pc.abortWith { main.post { cancel() } } // kill switch while listening: recogniser cancelled, nothing typed
+        pc.abortWith { main.post { cancel() } } // kill switch while listening: recogniser cancelled, nothing more typed
         voiceCall = pc
-        imeRef = ime; connRef = connection; stopping = false
-        val lang = language(ime)
-        val r = SpeechRecognizer.createSpeechRecognizer(ime)
-        recognizer = r
-        r.setRecognitionListener(listener)
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+        imeRef = ime; connRef = connection
+        val hinglish = ThothLang.isHinglish()
+        langLabel = if (hinglish) "Hinglish" else "English"
+        val experimental = ime.prefs().getBoolean(PREF_EXPERIMENTAL_HI, false)
+        val lang = ThothVoiceLogic.recognitionLang(hinglish, experimental)
+        intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang.tag)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, lang.tag)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3) // alternatives: a roman one is preferred over any Devanagari one
             putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, ime.packageName)
             putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, ThothVoiceLogic.SILENCE_MS)
             putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, ThothVoiceLogic.SILENCE_MS)
         }
-        try { r.startListening(intent) } catch (e: Exception) { finish(); toast(ime, "Voice typing could not start"); return }
-        showBar(ime, lang)
-        stateListener?.invoke(true)
-        main.postDelayed({ if (isListening) stop() }, ThothVoiceLogic.MAX_LISTEN_MS) // 60 s hard limit
+        val m = ThothDictation(engine, clock, sink)
+        machine = m
+        showBar(ime)
+        muteBeep(ime)
+        m.start()
+        if (machine === m && m.isRunning) { stateListener?.invoke(true); keyRedraw?.invoke(); tick() }
     }
 
-    /** Tap again: ask the recogniser for its final result (it arrives in onResults). */
-    fun stop() {
-        val r = recognizer ?: return
-        if (stopping) return
-        stopping = true
-        titleView?.text = "Finishing\u2026"
-        try { r.stopListening() } catch (_: Exception) { finish(); return }
-        main.postDelayed({ if (isListening && stopping) finish() }, 4000) // no result came: just close
+    private fun openPermissionScreen(ime: Context) {
+        val i = Intent(ime, ThothMicPermissionActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try { ime.startActivity(i) } catch (_: Exception) { toast(ime, "Allow the microphone for Thoth Keyboard in Settings > Apps") }
     }
 
-    /** Field changed / keyboard hidden / language switched: drop everything, type nothing. */
-    fun cancel() { if (recognizer != null) finish() }
+    /** Tap again: instant. Text already committed stays; a final result that is already on its way is still typed. */
+    fun stop() { machine?.userStop() }
 
-    private fun finish() {
-        main.removeCallbacksAndMessages(null)
-        try { recognizer?.cancel() } catch (_: Exception) {}
-        try { recognizer?.destroy() } catch (_: Exception) {}
-        recognizer = null; stopping = false
-        voiceCall?.end(); voiceCall = null
-        bar?.dismiss(); bar = null; partialView = null; titleView = null
-        stateListener?.invoke(false)
+    /** Field changed / keyboard hidden / kill switch: drop everything, type nothing more. */
+    fun cancel() { machine?.cancel() }
+
+    // ---------------- platform pieces behind the state machine ----------------
+
+    private val clock = object : ThothDictation.Clock {
+        override fun now() = android.os.SystemClock.elapsedRealtime()
+        override fun postDelayed(ms: Long, r: () -> Unit): ThothDictation.Handle {
+            val run = Runnable { r() }
+            main.postDelayed(run, ms)
+            return ThothDictation.Handle { main.removeCallbacks(run) }
+        }
+    }
+
+    private val engine = object : ThothDictation.Engine {
+        override fun start() {
+            val ime = imeRef ?: throw IllegalStateException("no ime")
+            val r = recognizer ?: SpeechRecognizer.createSpeechRecognizer(ime).also { it.setRecognitionListener(listener); recognizer = it }
+            r.startListening(intent)
+        }
+        override fun stopListening() { recognizer?.stopListening() }
+        override fun release() {
+            val r = recognizer ?: return
+            recognizer = null
+            try { r.cancel() } catch (_: Exception) {}
+            try { r.destroy() } catch (_: Exception) {}
+        }
     }
 
     private val listener = object : RecognitionListener {
         override fun onReadyForSpeech(params: Bundle?) {}
-        override fun onBeginningOfSpeech() {}
+        override fun onBeginningOfSpeech() { machine?.onBeginningOfSpeech() }
         override fun onRmsChanged(rmsdB: Float) {}
         override fun onBufferReceived(buffer: ByteArray?) {}
-        override fun onEndOfSpeech() { titleView?.text = "Finishing\u2026" }
+        override fun onEndOfSpeech() {}
         override fun onEvent(eventType: Int, params: Bundle?) {}
-
         override fun onPartialResults(partialResults: Bundle?) {
-            // live preview inside the bar only; the field is not touched until the final result
-            val p = ThothVoiceLogic.best(partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION))
-            if (p != null) partialView?.text = p
+            machine?.onPartial(partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION))
         }
-
         override fun onResults(results: Bundle?) {
-            val ime = imeRef; val conn = connRef
-            val text = ThothVoiceLogic.best(results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION))
-            finish()
-            if (ime == null || conn == null || text == null) return
-            if (ThothPrivacy.isOffline()) return // kill switch went on: drop the result
+            machine?.onResults(results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION))
+        }
+        override fun onError(error: Int) { machine?.onError(error) }
+    }
+
+    private val sink = object : ThothDictation.Sink {
+        override fun onCommit(text: String) {
+            val ime = imeRef ?: return
+            if (ThothPrivacy.isOffline()) { machine?.cancel(); return } // kill switch went on: drop the result
             // never type into a password field even if focus moved while listening
             val info = ime.currentInputEditorInfo
-            if (info == null || ThothVoiceLogic.isPasswordField(info.inputType)) return
-            val before = conn.getTextBeforeCursor(1, 0)
-            ime.onTextInput(ThothVoiceLogic.withSpacing(before, text))
+            if (info == null || ThothVoiceLogic.isPasswordField(info.inputType)) { machine?.cancel(); return }
+            // read the text before the cursor straight from the app's connection (the cached copy is stale after our own commits)
+            val before = ime.currentInputConnection?.getTextBeforeCursor(3, 0) ?: connRef?.getTextBeforeCursor(3, 0)
+            val typed = ThothVoiceLogic.compose(before, text)
+            if (typed.isNotEmpty()) ime.onTextInput(typed)
         }
-
-        override fun onError(error: Int) {
+        override fun onPartial(text: String?) { partialView?.text = text ?: "" }
+        override fun onNotice(message: String) { imeRef?.let { toast(it, message) } }
+        override fun onStopping() { // the stop is instant for the user: bar and highlight go now
+            bar?.dismiss(); bar = null
+            stateListener?.invoke(false); keyRedraw?.invoke()
+        }
+        override fun onFinished(reason: ThothDictation.End, message: String?) {
             val ime = imeRef
-            finish()
-            if (ime == null) return
-            if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
-                ime.startActivity(Intent(ime, ThothMicPermissionActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                return
+            main.removeCallbacks(tickRunnable)
+            recognizer?.let { try { it.cancel() } catch (_: Exception) {}; try { it.destroy() } catch (_: Exception) {} }
+            recognizer = null; intent = null; machine = null
+            voiceCall?.end(); voiceCall = null
+            bar?.dismiss(); bar = null; partialView = null; titleView = null
+            restoreBeep()
+            stateListener?.invoke(false); keyRedraw?.invoke()
+            if (ime != null) {
+                if (reason == ThothDictation.End.PERMISSION) openPermissionScreen(ime)
+                else if (message != null) toast(ime, message)
             }
-            toast(ime, ThothVoiceLogic.errorMessage(error))
         }
     }
 
-    // ---------------- listening bar (a popup just above the icon strip, so the red mic stays visible) ----------------
+    // ---- elapsed time + pulse (500 ms) ----
+    private val tickRunnable = Runnable { tick() }
+    private fun tick() {
+        val m = machine ?: return
+        if (!m.isActive) return
+        pulse = !pulse
+        titleView?.text = ThothVoiceLogic.barTitle(langLabel, m.elapsedMs)
+        keyRedraw?.invoke()
+        main.postDelayed(tickRunnable, 500)
+    }
+
+    // ---- beep: mute only the notification stream while listening, restore after; flag survives a crash ----
+    private fun audio(ctx: Context) = ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+
+    private fun muteBeep(ime: Context) {
+        try {
+            val am = audio(ime) ?: return
+            if (am.isStreamMute(AudioManager.STREAM_NOTIFICATION)) return // already muted by the user: leave it alone
+            am.adjustStreamVolume(AudioManager.STREAM_NOTIFICATION, AudioManager.ADJUST_MUTE, 0)
+            beepMuted = true
+            ime.prefs().edit().putBoolean(PREF_BEEP_MUTED, true).apply()
+        } catch (_: Exception) {} // do-not-disturb without policy access can refuse: the beeps are cosmetic
+    }
+
+    private fun restoreBeep() {
+        val ime = imeRef ?: return
+        if (!beepMuted) return
+        beepMuted = false
+        try { audio(ime)?.adjustStreamVolume(AudioManager.STREAM_NOTIFICATION, AudioManager.ADJUST_UNMUTE, 0) } catch (_: Exception) {}
+        ime.prefs().edit().putBoolean(PREF_BEEP_MUTED, false).apply()
+    }
+
+    /** If the keyboard process died while muted, un-mute on the next start / field change. */
+    fun restoreBeepIfStale(ctx: Context) {
+        if (beepMuted || !ctx.prefs().getBoolean(PREF_BEEP_MUTED, false)) return
+        try { audio(ctx)?.adjustStreamVolume(AudioManager.STREAM_NOTIFICATION, AudioManager.ADJUST_UNMUTE, 0) } catch (_: Exception) {}
+        ctx.prefs().edit().putBoolean(PREF_BEEP_MUTED, false).apply()
+    }
+
+    // ---------------- listening bar (a popup just above the icon strip, so the mic stays visible) ----------------
 
     private fun dp(v: View, n: Int) = (n * v.resources.displayMetrics.density).toInt()
 
-    private fun showBar(ime: LatinIME, lang: ThothVoiceLogic.Lang) {
+    private fun showBar(ime: LatinIME) {
         val view = HermesController.anchorView() ?: return
         val ctx = view.context
         val dot = View(ctx).apply {
@@ -195,28 +261,25 @@ object ThothVoice {
                 override fun run() { if (isAttachedToWindow) animate().alpha(if (alpha < 0.5f) 1f else 0.25f).setDuration(600).withEndAction(this) }
             }).start()
         }
-        val title = TextView(ctx).apply { text = ThothVoiceLogic.barTitle(lang); setTextColor(Color.WHITE); textSize = 14f; typeface = android.graphics.Typeface.DEFAULT_BOLD }
+        val title = TextView(ctx).apply {
+            text = ThothVoiceLogic.barTitle(langLabel, 0); setTextColor(Color.WHITE); textSize = 14f; typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setSingleLine(true)
+        }
         val partial = TextView(ctx).apply {
             setTextColor(0xFFCFD8DC.toInt()); textSize = 13f; maxLines = 2
             ellipsize = android.text.TextUtils.TruncateAt.END
         }
+        val hint = TextView(ctx).apply {
+            text = ThothVoiceLogic.STOP_HINT; setTextColor(0xFFFFCDD2.toInt()); textSize = 12f; setSingleLine(true)
+        }
         titleView = title; partialView = partial
-        val texts = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; addView(title); addView(partial) }
+        val texts = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; addView(title); addView(partial); addView(hint) }
         val stop = TextView(ctx).apply {
             text = "Stop"; setTextColor(Color.WHITE); textSize = 14f; typeface = android.graphics.Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
+            gravity = Gravity.CENTER; setSingleLine(true)
             setPadding(dp(view, 14), dp(view, 6), dp(view, 14), dp(view, 6))
             background = GradientDrawable().apply { cornerRadius = dp(view, 8).toFloat(); setColor(0xFFC62828.toInt()) }
             setOnClickListener { stop() }
-        }
-        val langChip = TextView(ctx).apply {
-            text = "${lang.short} \u21C4"; setTextColor(Color.WHITE); textSize = 14f; typeface = android.graphics.Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            contentDescription = "Voice language ${lang.hint}. Tap to switch English / Hindi"
-            setPadding(dp(view, 12), dp(view, 6), dp(view, 12), dp(view, 6))
-            background = GradientDrawable().apply { cornerRadius = dp(view, 8).toFloat(); setColor(0xFF455A64.toInt()) }
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(0, 0, dp(view, 8), 0) }
-            setOnClickListener { switchLanguage() }
         }
         val row = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
@@ -224,7 +287,6 @@ object ThothVoice {
             setPadding(dp(view, 12), dp(view, 8), dp(view, 12), dp(view, 8))
             addView(dot)
             addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            addView(langChip)
             addView(stop)
         }
         row.measure(View.MeasureSpec.makeMeasureSpec(view.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
