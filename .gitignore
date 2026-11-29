@@ -4,3 +4,4 @@ gboard-lib-private/
 *.so
 ThothKeyboard-*.apk
 api/stt_model.txt
+ocr_vision

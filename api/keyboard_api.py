@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Thoth Keyboard API: tiny token-locked rewrite route (Tailscale only).
 
+POST /v1/capture {text,tags} | /v1/remind {text,confirm} | /v1/project_note {id,text} | /v1/vault_search {q} | /v1/ocr (JPEG/PNG body) | GET /v1/projects  (Thoth F, see obsidian_routes.py)
 POST /v1/stt       WAV body (16 kHz mono PCM16, max 1 MB) -> {"text": "roman Hinglish"}  (Whisper on the Mac, nothing stored)
 POST /v1/rewrite   {"text": "...", "mode": "fix|shorter|hinglish|translate|translate_es|translate_en|polite|firm|casual|expand|reply|telegram|custom",
                     "custom_instruction": "... (only used when mode=custom, capped at 500 chars)"}
@@ -21,6 +22,7 @@ import urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mac_routes  # phases 3-4: send / capture / actions / clipboard
 import stt_route   # Hinglish dictation: POST /v1/stt (Mac Whisper)
+import obsidian_routes as obs  # Thoth F: capture / remind / project note / vault search / OCR
 import write_modes as WM  # Thoth E: writing-helper modes (Chinese, summarize, explain, ask, email, continue, tone, dictate_clean)
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -274,7 +276,77 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e:
                 print(f"clip list ERR {type(e).__name__}", flush=True)
                 return self._send(502, {"error": "clipboard unavailable"})
+        if self.path == "/v1/projects":  # Thoth F: picker list from Projects/_Projects.md (read only, names only)
+            if not self._authed():
+                return self._send(401, {"error": "bad token"})
+            try:
+                return self._send(200, {"items": obs.project_list()})
+            except Exception as e:
+                print(f"projects ERR {type(e).__name__}", flush=True)
+                return self._send(502, {"error": "projects unavailable"})
         self._send(404, {"error": "not found"})
+
+    def _obsidian(self):
+        """Thoth F: /v1/capture {text,tags}, /v1/remind {text,confirm}, /v1/project_note {id,text}, /v1/vault_search {q}.
+        Auth already checked. Never logs text; only the route name + status."""
+        name = self.path[4:]
+        try:
+            n = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            n = 0
+        if n <= 0 or n > 40000:
+            return self._send(400, {"error": "bad size"})
+        try:
+            req = json.loads(self.rfile.read(n))
+            if not isinstance(req, dict):
+                raise ValueError("bad json")
+            if self.path == "/v1/capture":
+                out = obs.capture(str(req.get("text", "")), req.get("tags"))
+            elif self.path == "/v1/remind":
+                if req.get("confirm") is True:  # the ONLY place a reminder is created: an explicit second tap
+                    out = obs.create_reminder(str(req.get("text", "")))
+                else:  # parse only: nothing is created
+                    p = obs.parse_remind(str(req.get("text", "")))
+                    out = {"what": p["what"], "when": p["when"].isoformat(timespec="minutes"), "human": p["human"], "created": False}
+            elif self.path == "/v1/project_note":
+                out = obs.project_note(str(req.get("id", "")), str(req.get("text", "")))
+            else:
+                out = obs.vault_search(str(req.get("q", "")))
+            print(f"{name} 200", flush=True)
+            return self._send(200, out)
+        except ValueError as e:  # includes RemindError: short user-facing messages, never the text
+            return self._send(400, {"error": str(e)[:80]})
+        except Exception as e:
+            print(f"{name} ERR {type(e).__name__}", flush=True)
+            return self._send(502, {"error": "failed"})
+
+    def _ocr(self):
+        """POST /v1/ocr: JPEG/PNG body (max 4 MB) -> {"text": ...}. The image lives in memory and a pipe only."""
+        t0 = time.time()
+        try:
+            n = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            n = 0
+        if n <= 0:
+            return self._send(400, {"error": "empty body"})
+        if n > obs.OCR_MAX_BODY:  # refuse before reading the body
+            self.close_connection = True
+            return self._send(413, {"error": "image too large"})
+        try:
+            data = self.rfile.read(n)
+            if obs.image_kind(data) is None:
+                return self._send(400, {"error": "not a JPEG or PNG"})
+            text = obs.ocr_text(data)
+            self._send(200, {"text": text})
+            print(f"ocr 200 {int((time.time()-t0)*1000)}ms", flush=True)
+        except ValueError as e:
+            return self._send(400, {"error": str(e)[:60]})
+        except Exception as e:  # never include image or text
+            print(f"ocr ERR {type(e).__name__}", flush=True)
+            try:
+                self._send(502, {"error": "ocr unavailable"})
+            except Exception:
+                pass
 
     def _phase34(self):
         """/v1/send {target: hermes|loop|vault}, /v1/action {name}, POST /v1/clip. Never logs text."""
@@ -336,6 +408,14 @@ class Handler(BaseHTTPRequestHandler):
             if not self._authed():
                 return self._send(401, {"error": "bad token"})
             return self._stt()
+        if self.path in ("/v1/capture", "/v1/remind", "/v1/project_note", "/v1/vault_search"):
+            if not self._authed():
+                return self._send(401, {"error": "bad token"})
+            return self._obsidian()
+        if self.path == "/v1/ocr":
+            if not self._authed():
+                return self._send(401, {"error": "bad token"})
+            return self._ocr()
         if self.path in ("/v1/send", "/v1/action", "/v1/clip"):
             if not self._authed():
                 return self._send(401, {"error": "bad token"})
