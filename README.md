@@ -79,3 +79,12 @@ APK `ThothKeyboard-v2a-debug.apk` (same debug key, `adb install -r`, settings + 
 - Setup screen is now a 3-step guide with green ticks (Enable / Switch / Connect to Hermes).
 - Tests: `HermesPinsTest` (pins, More split, error mapping) + `AppProfileTest`. Run: move `app/src/test/java/helium314/keyboard/InputTest.kt` aside, `./gradlew testDebugUnitTest --tests '*AppProfileTest' --tests '*HermesPinsTest'`, move it back.
 - S26 screenshots: `shots/v2a-*.png`.
+
+## v2 build B (11-29): Gboard-style layout + dedicated emoji key
+APK `ThothKeyboard-v2b-debug.apk` (same debug key, `adb install -r`, settings + token kept; after install re-run `ime set`).
+- **Top row (icon strip)**: Tools, Emoji, Snippets, Send, **AI** (labelled), **...** menu. Long-press any icon to see its name. AI opens Fix / Hinglish / Shorter / More. Tools = Snippets, Date, Time, Calc. Send = To Hermes, Open Loops, Obsidian, Voice, Shortcuts. **...** = Mac clips, Send to Mac, Clipboard, Settings, Shortcuts and per-app extras. Tap the same icon (or the X at the right end of the row) to close.
+- **Second row**: word suggestions, 3 slots with dividers.
+- **Bottom row**: `?123`, emoji, wide space, `.`, Enter (accent colour, taller). Long-press the emoji key for the language/keyboard switch. Comma: long-press `.`.
+- Look: rounded keys with borders, taller bottom row, follows the phone's light/dark mode.
+- First start after update applies these defaults once (`thoth_layout_b_applied`); change them later in Settings and they stay.
+- Code: `hermes/ThothIconStrip.kt`, `hermes/ThothLayout.kt`, rows in `HermesController`; small edits in HeliBoard files listed in SPEC. Tests: `ThothLayoutTest` (strip order, labels, descriptions, tooltips, migration) next to `HermesPinsTest` / `AppProfileTest`. Build tip: if resource merge fails with `IllegalStateException` on `input_view.xml`, run `./gradlew clean assembleDebug` once.
