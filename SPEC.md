@@ -45,3 +45,10 @@ Closed glide lib untouched; one class `hermes/MyWords.kt` re-ranks its candidate
 
 ## Frequent-words personalization
 HeliBoard already learns words you type (on-device). Add: (1) one-time seed of the user dictionary from Amit's own writing (Telegram/Hermes chat text, Hinglish roman words, product/brand names like MON FRAGRANCE, Astral, Isha, Tailscale), built on the Mac, imported as a personal dictionary file; (2) boost recent/frequent words in suggestions; (3) Hinglish roman words suggested without red correction. All on-device after import; no keystroke upload ever.
+
+## v2 build A (Amit approved 11-28, improvements 1-3) - DONE
+1. Result preview bar (Replace/Copy/Try again/Dismiss), Undo bar >=10 s after Replace; setting 'Preview before replacing' default ON, off = instant replace.
+2. Pinned modes: 3 on the main strip (default Fix, Hinglish, Shorter), configurable in settings; the rest in More. Decision: Reply-for-me stays a lead chip in WhatsApp/Telegram profiles.
+3. Spinner + Cancel (real socket abort, text untouched); short messages for unreachable (8 s connect), timeout 30 s, 401, empty input, password field. Setup screen = 3-step guide with ticks.
+Rules unchanged: AI only on tap, blocked in password/e-mail fields, no text logging, preview text memory only.
+Not done / open: 'until next typing' for the Undo bar is not hooked into key input (keeps HeliBoard diff small): the bar lasts 10 s, the strip Undo chip stays until the field changes and Undo refuses if the text moved. Cancel covers rewrite requests only (Send/Mac tasks are short and not cancellable).
