@@ -849,14 +849,15 @@ object HermesController {
         if (!ok) { pending = null; return }
         pending = null
         render(view, ime, connection, true) // Undo chip on the strip as well
-        setBusy(false, "Replaced \u2014 Undo available")
-        showUndoBar(view, ime, connection)
+        val added = if (p.apply == ThothWrite.Apply.REPLACE || p.apply == ThothWrite.Apply.TAIL) "Replaced" else "Added"
+        setBusy(false, "$added \u2014 Undo available")
+        showUndoBar(view, ime, connection, added)
     }
 
     /** Clear Undo bar after Replace: stays at least 10 s (the strip's Undo chip stays until the field changes). */
-    private fun showUndoBar(view: View, ime: LatinIME, connection: RichInputConnection) {
+    private fun showUndoBar(view: View, ime: LatinIME, connection: RichInputConnection, what: String = "Replaced") {
         val col = LinearLayout(view.context).apply { orientation = LinearLayout.VERTICAL }
-        col.addView(TextView(view.context).apply { text = "Replaced \u2713"; setTextColor(Color.WHITE); textSize = 15f })
+        col.addView(TextView(view.context).apply { text = "$what \u2713"; setTextColor(Color.WHITE); textSize = 15f })
         col.addView(barButtons(view,
             "Undo \u21B6" to { undo(ime, connection); dismissBar() },
             "Keep" to { dismissBar() }
@@ -1291,7 +1292,12 @@ object HermesController {
             maxLines = 8; ellipsize = android.text.TextUtils.TruncateAt.END
             setPadding(0, dp(view, 4), 0, 0)
         })
-        buttons.chunked(3).forEach { row -> col.addView(barButtons(view, *row.toTypedArray())) }
+        buttons.chunked(3).forEachIndexed { i, row ->
+            val r = barButtons(view, *row.toTypedArray())
+            // only the very first button is the highlighted main action; the first button of a second row is a plain one
+            if (i > 0) (r.getChildAt(0).background as? GradientDrawable)?.setColor(0xFF455A64.toInt())
+            col.addView(r)
+        }
         showBar(view, col)
     }
 

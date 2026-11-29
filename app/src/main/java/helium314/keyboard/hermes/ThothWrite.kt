@@ -87,7 +87,7 @@ object ThothWrite {
     }
 
     /** Label of the preview's first button. */
-    fun applyLabel(apply: Apply) = when (apply) { Apply.REPLACE, Apply.TAIL -> "Replace"; Apply.AFTER -> "Insert below"; Apply.INSERT -> "Insert" }
+    fun applyLabel(apply: Apply) = when (apply) { Apply.REPLACE, Apply.TAIL -> "Replace"; Apply.AFTER -> "Add below"; Apply.INSERT -> "Insert" }
 
     /** The text added for [Apply.AFTER]: a new line, then the answer. */
     fun afterText(answer: String): String = "\n" + answer.trim()
