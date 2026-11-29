@@ -16,6 +16,15 @@ adb shell ime enable org.thoth.keyboard.debug/helium314.keyboard.latin.LatinIME
 ```
 Settings: open the "Thoth Keyboard" app icon -> endpoint `http://100.98.151.80:8651`, token, default mode -> "Save + test connection".
 
+## Updates that install over the current build
+The app is signed with the Android **debug keystore** (`~/.android/debug.keystore`, SHA-256 cert `3304f702…90dde3`). Same key + same applicationId `org.thoth.keyboard.debug` = `adb install -r` upgrades in place, settings and data kept. A different key forces uninstall (data lost), so never build on another machine without the key.
+- Private backup (outside git, dir 0700, files 0600): `~/.hermes/secrets/thoth-keyboard/` holds `debug.keystore` and the last signed APK. Never commit or print it. Restore: copy `debug.keystore` to `~/.android/debug.keystore`, then build as above.
+- Verify before installing: `apksigner verify --print-certs <apk>` must show the SHA-256 above. Raise `versionCode` only if you ever need to prove "newer"; `install -r` of the same code also works for debug builds.
+- After install re-run `adb shell ime set org.thoth.keyboard.debug/helium314.keyboard.latin.LatinIME` (see pitfall below).
+
+## API autostart (Mac reboot)
+launchd `com.amit.keyboardapi` (RunAtLoad + KeepAlive, throttle 10 s). The API finds the Tailscale IP itself (CGNAT 100.64/10 only, no hardcoded IP) and, if Tailscale is not up yet or the address is not bindable, retries with backoff (5 -> 30 s) instead of crashing. It never binds to another interface. Tested by `launchctl bootout` / `bootstrap` (401 without token = alive) and by a bind to an unassignable address (keeps retrying). Reload: `launchctl bootout gui/$(id -u) ~/Library/LaunchAgents/com.amit.keyboardapi.plist && launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.amit.keyboardapi.plist`.
+
 ## First run
 Open the **Thoth Keyboard** app icon: step 1 "Enable Thoth Keyboard", step 2 "Switch to Thoth Keyboard", step 3 type in the test field. The screen shows live tick marks for Enabled / Active.
 

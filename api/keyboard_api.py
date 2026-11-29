@@ -57,11 +57,14 @@ def tailscale_ip() -> str:
     ip = os.environ.get("KB_BIND")
     if ip:
         return ip
-    for cmd in (["tailscale", "ip", "-4"], ["/Applications/Tailscale.app/Contents/MacOS/Tailscale", "ip", "-4"]):
+    import ipaddress
+    for cmd in (["/usr/local/bin/tailscale", "ip", "-4"], ["/opt/homebrew/bin/tailscale", "ip", "-4"],
+                ["/Applications/Tailscale.app/Contents/MacOS/Tailscale", "ip", "-4"], ["tailscale", "ip", "-4"]):
         try:
-            out = subprocess.run(cmd, capture_output=True, text=True, timeout=5).stdout.split()
-            if out:
-                return out[0]
+            for tok in subprocess.run(cmd, capture_output=True, text=True, timeout=5).stdout.split():
+                # only a real Tailscale (CGNAT 100.64/10) IPv4 is accepted
+                if ipaddress.ip_address(tok) in ipaddress.ip_network("100.64.0.0/10"):
+                    return tok
         except Exception:
             pass
     raise SystemExit("no tailscale IP found; refusing to bind to anything else")
@@ -236,9 +239,23 @@ class Handler(BaseHTTPRequestHandler):
                 pass
 
 
+def bind_with_retry():
+    """After a Mac reboot Tailscale may not be up yet (no IP / address not
+    assignable). Keep retrying instead of crashing; never bind anywhere else."""
+    delay, waited = 5, 0
+    while True:
+        try:
+            ip = tailscale_ip()
+            return ip, ThreadingHTTPServer((ip, PORT), Handler)
+        except (SystemExit, OSError) as e:
+            print(f"waiting for tailscale ip/bind ({type(e).__name__}); retry in {delay}s", flush=True)
+            time.sleep(delay)
+            waited += delay
+            delay = min(delay * 2, 30)
+
+
 def main():
-    ip = tailscale_ip()
-    srv = ThreadingHTTPServer((ip, PORT), Handler)
+    ip, srv = bind_with_retry()
     srv.token = load_token()
     print(f"keyboard-api listening on {ip}:{PORT}", flush=True)
     srv.serve_forever()
