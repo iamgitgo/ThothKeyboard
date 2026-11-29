@@ -167,6 +167,14 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e:
                 print(f"fx base={base} ERR {type(e).__name__}", flush=True)
                 return self._send(502, {"error": "rates unavailable"})
+        if self.path == "/v1/status":
+            if not self._authed():
+                return self._send(401, {"error": "bad token"})
+            try:
+                return self._send(200, mac_routes.status())
+            except Exception as e:
+                print(f"status ERR {type(e).__name__}", flush=True)
+                return self._send(502, {"error": "status unavailable"})
         if self.path == "/v1/clip":
             if not self._authed():
                 return self._send(401, {"error": "bad token"})

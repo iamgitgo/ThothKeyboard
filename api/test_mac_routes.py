@@ -41,5 +41,22 @@ class T(unittest.TestCase):
         m.clip_push("a", False); m.clip_push("b", False); m.clip_push("a", False)
         self.assertEqual(m._clips[:2], ["a", "b"])
 
+    def test_queue_open(self):
+        bn = os.path.join(d, "Bot Notes", "Deva"); os.makedirs(bn, exist_ok=True)
+        open(os.path.join(bn, "Queue.md"), "w").write("%% h %%\n\n- [ ] Q " + "x" * 80 + "\n\n- [x] Q done one\n- [ ] Q Second <b>task</b>\n")
+        before = m.queue_open()["count"]
+        m.send_text("hermes", "from kb", NOW)
+        q = m.queue_open()
+        self.assertEqual(q["count"], before + 1)
+        self.assertGreaterEqual(q["count"], 3)
+        self.assertEqual(len(q["titles"]), 3)
+        self.assertTrue(all(len(x) <= m.TITLE_MAX for x in q["titles"]))
+        self.assertFalse(any("<" in x for x in q["titles"]))
+        self.assertNotIn("done one", " ".join(q["titles"]))
+
+    def test_status_shape(self):
+        s = m.status()
+        self.assertTrue(s["ok"]); self.assertIsInstance(s["gateway"], bool); self.assertIn("count", s["queue"])
+
 
 unittest.main()

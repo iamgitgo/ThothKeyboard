@@ -155,3 +155,42 @@ def action(name: str) -> str:
             raise RuntimeError("Cast failed")
         return "Cast sent to Nest Hub"
     raise ValueError("unknown action")
+
+
+# ---------------- read-only status (HermesTiles widget + Ping tile) ----------------
+BOT_NOTES = os.path.join(VAULT, "Bot Notes")
+TITLE_MAX = 48
+
+
+def _title(line: str) -> str:
+    t = re.sub(r"^- \[ \]\s*", "", line.strip())
+    t = re.sub(r"^Q\s+", "", t)
+    t = re.sub(r"\s+", " ", _plain(t)).strip()
+    return t if len(t) <= TITLE_MAX else t[:TITLE_MAX - 1].rstrip() + "\u2026"
+
+
+def queue_open() -> dict:
+    """Open `- [ ] Q ...` tasks across every Bot Notes/<bot>/Queue.md. Read only; titles truncated."""
+    titles = []
+    if os.path.isdir(BOT_NOTES):
+        for bot in sorted(os.listdir(BOT_NOTES)):
+            f = os.path.join(BOT_NOTES, bot, "Queue.md")
+            if not os.path.isfile(f):
+                continue
+            for line in open(f, encoding="utf-8", errors="replace"):
+                if line.startswith("- [ ] Q"):
+                    titles.append(_title(line))
+    return {"count": len(titles), "titles": titles[:3]}
+
+
+def gateway_up() -> bool:
+    """True when the Hermes gateway launchd job has a PID (read only)."""
+    try:
+        r = subprocess.run(["/bin/launchctl", "list", "ai.hermes.gateway"], capture_output=True, text=True, timeout=5)
+        return r.returncode == 0 and '"PID"' in r.stdout
+    except Exception:
+        return False
+
+
+def status() -> dict:
+    return {"ok": True, "gateway": gateway_up(), "queue": queue_open()}
