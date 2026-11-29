@@ -129,6 +129,10 @@ class KeyboardActionListenerImpl(private val latinIME: LatinIME, private val inp
                 helium314.keyboard.hermes.HermesController.onAiKey(latinIME, connection)
                 return
             }
+            KeyCode.HERMES_TOOLS, KeyCode.HERMES_SNIPPETS, KeyCode.HERMES_SEND, KeyCode.HERMES_MENU -> {
+                helium314.keyboard.hermes.HermesController.onStripKey(latinIME, connection, primaryCode)
+                return
+            }
             KeyCode.BACKGROUND_GATHERING_TEMP_OFF -> {
                 GestureDataGatheringSettings.tempDisableBackgroundGathering(latinIME.prefs())
                 BackgroundGatheringCache.clear()

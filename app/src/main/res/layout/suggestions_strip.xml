@@ -7,12 +7,19 @@
 
 <merge
     xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Thoth v2b: Gboard-style icon strip on its own row; the suggestions row sits below it -->
+    <helium314.keyboard.hermes.ThothIconStrip
+        android:id="@+id/thoth_icon_strip"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/thoth_icon_strip_height"
+        android:layoutDirection="ltr" />
     <LinearLayout
         android:animateLayoutChanges="true"
         android:id="@+id/suggestions_strip_wrapper"
         android:orientation="horizontal"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
+        android:layout_height="@dimen/config_suggestions_strip_height"
+        android:layout_below="@id/thoth_icon_strip"
         android:hapticFeedbackEnabled="false"
         android:soundEffectsEnabled="false">
         <!-- Provide audio and haptic feedback by ourselves based on the keyboard settings.

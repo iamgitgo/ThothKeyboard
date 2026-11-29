@@ -16,6 +16,7 @@ import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.PopupWindow
 import android.widget.TextView
+import helium314.keyboard.keyboard.internal.keyboard_parser.floris.KeyCode
 import helium314.keyboard.latin.LatinIME
 import helium314.keyboard.latin.RichInputConnection
 import java.lang.ref.WeakReference
@@ -28,8 +29,10 @@ import java.lang.ref.WeakReference
 object HermesController {
     private const val MAX_CHARS = 6000
 
-    private enum class Page { MAIN, MORE, TOOLS, SNIPPETS, BLANKS, SEND, SHORTCUTS, MAC, CLIPS }
+    private enum class Page { MAIN, MORE, TOOLS, SNIPPETS, BLANKS, SEND, SHORTCUTS, MAC, CLIPS, OVERFLOW }
 
+    /** v2b: the page the icon strip opened (AI -> MAIN, Tools -> TOOLS, ...). Back on that page closes the row. */
+    private var home = Page.MAIN
     private var profile = AppProfile.DEFAULT
     private var armed: String? = null            // shortcut waiting for its confirming second tap
     private var macClips: List<String> = emptyList() // fetched on tap, memory only
@@ -79,16 +82,50 @@ object HermesController {
 
     private fun dismissBar() { barPopup?.dismiss(); barPopup = null }
 
-    fun onAiKey(ime: LatinIME, connection: RichInputConnection) {
-        if (popup != null) { dismiss(); return }
+    fun onAiKey(ime: LatinIME, connection: RichInputConnection) = open(ime, connection, Page.MAIN)
+
+    /** v2b icon strip: Tools / Snippets / Send / ... overflow open their row over the strip (AI and Emoji have their own paths). */
+    fun onStripKey(ime: LatinIME, connection: RichInputConnection, code: Int) {
+        val start = when (code) {
+            KeyCode.HERMES_TOOLS -> Page.TOOLS
+            KeyCode.HERMES_SNIPPETS -> Page.SNIPPETS
+            KeyCode.HERMES_SEND -> Page.SEND
+            KeyCode.HERMES_MENU -> Page.OVERFLOW
+            else -> return
+        }
+        open(ime, connection, start)
+    }
+
+    /** Opens the row at [start]; tapping the same icon again closes it, another icon switches. */
+    private fun open(ime: LatinIME, connection: RichInputConnection, start: Page) {
+        if (popup != null) { val same = home == start; dismiss(); if (same) return }
         val view = anchor?.get() ?: return
-        page = Page.MAIN
+        page = start; home = start
         armed = null
         profile = AppProfile.forPackage(ime.currentInputEditorInfo?.packageName)
         if (isBlocked(ime)) { statusText = HermesErrors.BLOCKED; showPopup(view, ime, connection, false); return }
-        statusText = if (profile == AppProfile.DEFAULT) "Pick a mode \u2014 tap sends this text to Hermes"
-                     else "${profile.label} profile \u2014 tap sends this text to Hermes"
+        statusText = when {
+            start != Page.MAIN -> ""
+            profile == AppProfile.DEFAULT -> "Pick a mode \u2014 tap sends this text to Hermes"
+            else -> "${profile.label} profile \u2014 tap sends this text to Hermes"
+        }
         showPopup(view, ime, connection, true)
+    }
+
+    /** Where a Back chip goes from [p]; null = close the row. */
+    private fun backTarget(p: Page): Page? = when (p) {
+        Page.MORE -> Page.MAIN
+        Page.SNIPPETS -> if (home == Page.SNIPPETS) null else Page.TOOLS
+        Page.SHORTCUTS -> if (home == Page.OVERFLOW) Page.OVERFLOW else Page.SEND
+        Page.CLIPS -> Page.OVERFLOW
+        else -> null
+    }
+
+    /** Runs a normal keyboard code (Settings, Clipboard) from a chip, after closing our row. */
+    private fun sendCode(ime: LatinIME, code: Int) {
+        dismiss()
+        ime.onCodeInput(code, helium314.keyboard.latin.common.Constants.SUGGESTION_STRIP_COORDINATE,
+            helium314.keyboard.latin.common.Constants.SUGGESTION_STRIP_COORDINATE, false)
     }
 
     private fun dp(v: View, n: Int) = (n * v.resources.displayMetrics.density).toInt()
@@ -117,15 +154,30 @@ object HermesController {
         }
         val scroll = HorizontalScrollView(view.context).apply {
             isHorizontalScrollBarEnabled = false
-            setBackgroundColor(0xFF263238.toInt())
             addView(r)
+            clipToPadding = false
+            setPadding(0, 0, dp(view, 56), 0) // room for the pinned close button
+        }
+        // v2b: the close button stays pinned at the right end (the icon strip, and with it the AI toggle, is covered while the row is open)
+        val close = chip(view, "\u2715").apply {
+            contentDescription = "Close"
+            setOnClickListener { dismiss() }
+            elevation = dp(view, 4).toFloat()
+            layoutParams = android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                gravity = Gravity.END or Gravity.CENTER_VERTICAL; setMargins(dp(view, 3), 0, dp(view, 8), 0)
+            }
+        }
+        val frame = android.widget.FrameLayout(view.context).apply {
+            setBackgroundColor(0xFF263238.toInt())
+            addView(scroll, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            addView(close)
         }
         row = r
         scrollRef = scroll
         render(view, ime, connection, enabled)
 
         val loc = IntArray(2); view.getLocationInWindow(loc)
-        val pw = PopupWindow(scroll, view.width, view.height.coerceAtLeast(dp(view, 44)), false)
+        val pw = PopupWindow(frame, view.width, view.height.coerceAtLeast(dp(view, 44)), false)
         pw.isOutsideTouchable = false
         pw.isClippingEnabled = false
         // Keyboard window is always bottom-aligned: place exactly over the toolbar/suggestion strip.
@@ -166,21 +218,27 @@ object HermesController {
         }
         if (enabled) when (page) {
             Page.MAIN -> {
+                // v2b: AI row = pinned modes first, More after. Tools / Send / Mac / per-app extras live in the icon strip + ... menu.
                 modes(HermesPins.mainModes(HermesSettings.pinned(view.context), profile))
-                profile.quick.forEach { t -> add(t.label, tool = true) { sendTo(view, ime, connection, t) } }
                 add("More \u25B8") { go(Page.MORE) }
-                add("Tools \u25B8", tool = true) { go(Page.TOOLS) }
-                add("Send \u25B8", tool = true) { go(Page.SEND) }
-                add("Mac \u25B8", tool = true) { go(Page.MAC) }
+                if (undoOriginal != null) add("Undo") { undo(ime, connection) }
+            }
+            Page.OVERFLOW -> {
+                add("Mac clips", tool = true) { fetchMacClips(view, ime, connection) }
+                add("Send to Mac", tool = true) { sendToMac(view, ime, connection) }
+                add("Clipboard", tool = true) { sendCode(ime, KeyCode.CLIPBOARD) }
+                add("Settings", tool = true) { sendCode(ime, KeyCode.SETTINGS) }
+                add("Shortcuts \u25B8", tool = true) { go(Page.SHORTCUTS) }
+                profile.quick.forEach { t -> add(t.label, tool = true) { sendTo(view, ime, connection, t) } }
                 if (undoOriginal != null) add("Undo") { undo(ime, connection) }
             }
             Page.MORE -> {
-                add("\u25C2 Back") { go(Page.MAIN) }
+                add("\u25C2 Back") { go(backTarget(Page.MORE) ?: Page.MAIN) }
                 modes(HermesPins.moreModes(HermesPins.mainModes(HermesSettings.pinned(view.context), profile)))
                 if (undoOriginal != null) add("Undo") { undo(ime, connection) }
             }
             Page.TOOLS -> {
-                add("\u25C2 Back") { go(Page.MAIN) }
+                add("\u2715 Close") { dismiss() }
                 add("Snippets", tool = true) { go(Page.SNIPPETS) }
                 add("Date", tool = true) { insertPlain(ime, connection, HermesTools.dateStamp()) }
                 add("Time", tool = true) { insertPlain(ime, connection, HermesTools.timeStamp()) }
@@ -189,31 +247,31 @@ object HermesController {
                 if (undoOriginal != null) add("Undo") { undo(ime, connection) }
             }
             Page.SNIPPETS -> {
-                add("\u25C2 Back") { go(Page.TOOLS) }
+                add("\u25C2 Back") { backTarget(Page.SNIPPETS)?.let { go(it) } ?: dismiss() }
                 val snippets = HermesSnippets.list(view.context)
                 if (snippets.isEmpty()) statusText = "No snippets \u2014 add them in the Thoth Keyboard app"
                 snippets.forEach { s -> add(s.name, tool = true) { insertSnippet(view, ime, connection, s, enabled) } }
             }
             Page.SEND -> {
-                add("\u25C2 Back") { go(Page.MAIN) }
+                add("\u2715 Close") { dismiss() }
                 HermesMac.Target.entries.forEach { t -> add(t.label, tool = true) { sendTo(view, ime, connection, t) } }
                 add("\uD83C\uDFA4 Voice (Isha)", tool = true) { openVoice(view) }
                 add("Shortcuts \u25B8", tool = true) { go(Page.SHORTCUTS) }
             }
             Page.SHORTCUTS -> {
-                add("\u25C2 Back") { go(Page.SEND) }
+                add("\u25C2 Back") { go(backTarget(Page.SHORTCUTS) ?: Page.SEND) }
                 HermesMac.Shortcut.entries.forEach { s ->
                     val isArmed = armed == s.wire
                     add(if (isArmed) "Tap again: ${s.label}" else s.label, accent = isArmed, tool = !isArmed) { shortcut(view, ime, connection, s) }
                 }
             }
             Page.MAC -> {
-                add("\u25C2 Back") { go(Page.MAIN) }
+                add("\u25C2 Back") { go(Page.OVERFLOW) }
                 add("Send to Mac", tool = true) { sendToMac(view, ime, connection) }
                 add("Mac clips \u25B8", tool = true) { fetchMacClips(view, ime, connection) }
             }
             Page.CLIPS -> {
-                add("\u25C2 Back") { go(Page.MAC) }
+                add("\u25C2 Back") { go(backTarget(Page.CLIPS) ?: Page.OVERFLOW) }
                 if (macClips.isEmpty()) statusText = "Mac clipboard is empty"
                 macClips.forEach { c ->
                     val shown = c.replace(Regex("\\s+"), " ").trim().let { if (it.length > 24) it.take(24) + "\u2026" else it }
@@ -222,7 +280,7 @@ object HermesController {
             }
             Page.BLANKS -> {
                 add("Next blank \u25B8", accent = true) { nextBlank(view, ime, connection, enabled) }
-                add("Done") { go(Page.MAIN) }
+                add("Done") { go(home) }
             }
         }
         modeButtons = buttons
@@ -232,9 +290,6 @@ object HermesController {
         }
         status = st
         r.addView(st)
-        val close = chip(view, "\u2715")
-        close.setOnClickListener { dismiss() }
-        r.addView(close)
     }
 
     private fun readText(ime: LatinIME, connection: RichInputConnection): Triple<String, Boolean, Pair<Int, Int>>? {
@@ -460,7 +515,7 @@ object HermesController {
                     ?.let { ic.setSelection(it.first + ex.startOffset, it.last + 1 + ex.startOffset) }
             }
         } else {
-            page = Page.TOOLS
+            page = if (home == Page.SNIPPETS) Page.SNIPPETS else Page.TOOLS
             render(view, ime, connection, enabled)
             setBusy(false, "Inserted \u201C${s.name}\u201D")
         }
@@ -476,7 +531,7 @@ object HermesController {
         val from = maxOf(ex.selectionStart, ex.selectionEnd)
         val hit = HermesSnippets.nextBlank(text, from)
         if (hit == null) {
-            page = Page.MAIN; render(view, ime, connection, enabled)
+            page = home; render(view, ime, connection, enabled)
             setBusy(false, "All blanks filled")
         } else {
             ic.setSelection(hit.first + ex.startOffset, hit.last + 1 + ex.startOffset)

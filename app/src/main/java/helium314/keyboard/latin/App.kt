@@ -28,6 +28,8 @@ class App : Application() {
         val ctx: Context = this
         DebugFlags.init(this) // needed by several other inits, so do it first
 
+        applyThothLayoutDefaults() // Thoth v2b: Gboard-style strip defaults, once, before anything reads the prefs
+
         val scope = CoroutineScope(Dispatchers.Default)
         // other inits can be in parallel, except what depends on SubtypeSettings
         val jobs = listOf(
@@ -57,6 +59,19 @@ class App : Application() {
                 }) on Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})"
             )
         }
+    }
+
+    /** Writes the Gboard-style toolbar defaults once (fresh install and update); token and other settings are untouched. */
+    private fun applyThothLayoutDefaults() {
+        val p = prefs()
+        val edits = helium314.keyboard.hermes.ThothLayout.migrationEdits(
+            p.getBoolean(helium314.keyboard.hermes.ThothLayout.MIGRATION_FLAG, false),
+            helium314.keyboard.latin.utils.defaultPinnedToolbarPref
+        )
+        if (edits.isEmpty()) return
+        p.edit().apply {
+            edits.forEach { (k, v) -> when (v) { is Boolean -> putBoolean(k, v); is String -> putString(k, v) } }
+        }.apply()
     }
 
     companion object {

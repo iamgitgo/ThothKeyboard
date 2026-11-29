@@ -139,8 +139,8 @@ val defaultToolbarPref by lazy {
 }
 
 val defaultPinnedToolbarPref = entries.filterNot { it == CLOSE_HISTORY }.sortedBy { if (it == AI) 0 else 1 }.joinToString(Separators.ENTRY) {
-    // Thoth Keyboard: the AI key is pinned (always visible beside the suggestions) on a fresh install
-    it.name + Separators.KV + (it == AI)
+    // Thoth Keyboard v2b: nothing pinned beside the suggestions; the AI button lives in the icon strip (hermes/ThothIconStrip)
+    it.name + Separators.KV + false
 }
 
 val defaultClipboardToolbarPref by lazy {

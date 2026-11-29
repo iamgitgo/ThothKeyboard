@@ -87,7 +87,6 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
     private val dividerViews = ArrayList<View>()
 
     init {
-        helium314.keyboard.hermes.HermesController.setAnchor(this)
         val inflater = LayoutInflater.from(context)
         inflater.inflate(R.layout.suggestions_strip, this)
         moreSuggestionsContainer = inflater.inflate(R.layout.more_suggestions, null)
@@ -117,6 +116,14 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
     private val toolbarContainer: View = findViewById(R.id.toolbar_container)
     private val pinnedKeys: ViewGroup = findViewById(R.id.pinned_keys)
     private val suggestionsStrip: ViewGroup = findViewById(R.id.suggestions_strip)
+    // Thoth v2b: Gboard-style icon strip above the suggestions; the AI / tools rows open over it
+    private val thothStrip: helium314.keyboard.hermes.ThothIconStrip = findViewById<helium314.keyboard.hermes.ThothIconStrip>(R.id.thoth_icon_strip).also { strip ->
+        strip.onCode = { code ->
+            AudioAndHapticFeedbackManager.getInstance().performHapticAndAudioFeedback(KeyCode.NOT_SPECIFIED, strip, HapticEvent.KEY_PRESS)
+            listener.onCodeInput(code, Constants.SUGGESTION_STRIP_COORDINATE, Constants.SUGGESTION_STRIP_COORDINATE, false)
+        }
+        helium314.keyboard.hermes.HermesController.setAnchor(strip)
+    }
     private val toolbarExpandKey = findViewById<ImageButton>(R.id.suggestions_strip_toolbar_key)
     private val incognitoIcon = KeyboardIconsSet.instance.getNewDrawable(ToolbarKey.INCOGNITO.name, context)
     private val toolbarArrowIcon = KeyboardIconsSet.instance.getNewDrawable(KeyboardIconsSet.NAME_TOOLBAR_KEY, context)
@@ -509,6 +516,7 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
     /** KeyboardHermes: grey out the AI key in password / e-mail fields */
     fun updateAiKey() {
         val blocked = helium314.keyboard.hermes.HermesClient.isBlockedInputType(Settings.getValues().mInputAttributes.mInputType)
+        thothStrip.setBlocked(blocked)
         listOf(toolbar, pinnedKeys).forEach { group ->
             group.findViewWithTag<View>(ToolbarKey.AI)?.let { it.alpha = if (blocked) 0.3f else 1f }
         }
