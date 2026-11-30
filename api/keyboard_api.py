@@ -2,6 +2,7 @@
 """Thoth Keyboard API: tiny token-locked rewrite route (Tailscale only).
 
 POST /v1/capture {text,tags} | /v1/remind {text,confirm} | /v1/project_note {id,text} | /v1/vault_search {q} | /v1/ocr (JPEG/PNG body) | GET /v1/projects  (Thoth F, see obsidian_routes.py)
+POST /v1/idea      {id,text,source} -> {"ok","saved","duplicate"}  (write-only into MainSync/_New Notes Inbox/ + ideas-registry.json, idempotent by id)
 POST /v1/stt       WAV body (16 kHz mono PCM16, max 1 MB) -> {"text": "roman Hinglish"}  (Whisper on the Mac, nothing stored)
 POST /v1/rewrite   {"text": "...", "mode": "fix|shorter|hinglish|translate|translate_es|translate_en|polite|firm|casual|expand|reply|telegram|custom",
                     "custom_instruction": "... (only used when mode=custom, capped at 500 chars)"}
@@ -22,6 +23,7 @@ import urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mac_routes  # phases 3-4: send / capture / actions / clipboard
 import stt_route   # Hinglish dictation: POST /v1/stt (Mac Whisper)
+import idea_routes  # Idea System: POST /v1/idea (write-only capture into MainSync/_New Notes Inbox/)
 import obsidian_routes as obs  # Thoth F: capture / remind / project note / vault search / OCR
 import write_modes as WM  # Thoth E: writing-helper modes (Chinese, summarize, explain, ask, email, continue, tone, dictate_clean)
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -323,6 +325,31 @@ class Handler(BaseHTTPRequestHandler):
             print(f"{name} ERR {type(e).__name__}", flush=True)
             return self._send(502, {"error": "failed"})
 
+    def _idea(self):
+        """POST /v1/idea {id, text, source}: write-only. Answer carries no vault content. Never logs text/ids/paths."""
+        try:
+            n = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            n = 0
+        if n <= 0:
+            return self._send(400, {"error": "bad size"})
+        if n > idea_routes.MAX_BODY:  # refuse before reading the body
+            self.close_connection = True
+            return self._send(413, {"error": "idea too large"})
+        try:
+            req = json.loads(self.rfile.read(n))
+            if not isinstance(req, dict):
+                raise idea_routes.IdeaError("bad json")
+            out = idea_routes.save(req.get("id"), req.get("text"), req.get("source", "app"))
+            print("idea 200", flush=True)
+            return self._send(200, out)
+        except (idea_routes.IdeaError, ValueError) as e:  # ValueError covers bad JSON; messages never hold the text
+            msg = str(e) if isinstance(e, idea_routes.IdeaError) else "bad json"
+            return self._send(400, {"error": msg[:60]})
+        except Exception as e:
+            print(f"idea ERR {type(e).__name__}", flush=True)
+            return self._send(502, {"error": "failed"})
+
     def _ocr(self):
         """POST /v1/ocr: JPEG/PNG body (max 4 MB) -> {"text": ...}. The image lives in memory and a pipe only."""
         t0 = time.time()
@@ -415,6 +442,10 @@ class Handler(BaseHTTPRequestHandler):
             if not self._authed():
                 return self._send(401, {"error": "bad token"})
             return self._obsidian()
+        if self.path == "/v1/idea":  # Idea System: write-only capture into MainSync/_New Notes Inbox/
+            if not self._authed():
+                return self._send(401, {"error": "bad token"})
+            return self._idea()
         if self.path == "/v1/ocr":
             if not self._authed():
                 return self._send(401, {"error": "bad token"})
