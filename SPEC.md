@@ -119,3 +119,8 @@ Amit's picks (11-29 list): 1 Chinese for suppliers (+ Chinese to English), 2 sum
 - Server: `SYSTEM` and `ASK_SYSTEM` prompts tell the model to copy protected tokens exactly (api restarted; live ES/ZH/fix/summarize kept all three tokens).
 - Block: `HermesController.blockReason()` (password types, listed apps, payment-looking field hints) drives AI row, Send, Vault, selection row, smart dates; `SuggestionStripView.updateAiKey` dims the mic and greys the pill to "AI off"; `ThothVoice.start` refuses with a toast unless the app has a mic override; `ThothTranslateActivity` refuses text selected in a listed app (referrer package). `InputAttributes.getEditorInfo()` and `LatinIME.refreshAiKey()` are the only HeliBoard edits.
 - Privacy: the stores hold switches, package names and one count only; no text logged. Masking and the block read nothing but the package name and the field's declared hint/label.
+
+## v3l (11-29): layout tweak - bigger bottom mic, no top mic / bottom emoji key, Top strip slot, Pirate deleted - code DONE, phone checked
+- Bottom row `?123 , space . MIC Enter` (0.15 / 0.10 / fill 0.38 / 0.10 / 0.15 / 0.12); mic = 1.5 letter keys, Enter small, no emoji key; emoji panel opens from the top strip.
+- Top strip: Tools, Emoji, slot, Snippets, Send, AI, `...`; no mic icon. Slot setting (`strip_slot`): Clipboard (default), Quick capture, Translate copied, Selection row, Remind me; one-time migration flag `thoth_slot_applied` leaves every other strip choice alone.
+- Leftover test mode Pirate removed; seeds kept. See README v3l for tests, shots and the unverified list.
