@@ -155,6 +155,8 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
 
     // the popup keys panel currently being shown. equals null if no panel is active.
     private PopupKeysPanel mPopupKeysPanel;
+    // Thoth hold-menus: true while a hold menu (space / mic) is open and owns this finger
+    private boolean mThothHold;
 
     // true if this pointer is in the dragging finger mode.
     private boolean mIsInDraggingFinger = false;
@@ -810,6 +812,10 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         if (DEBUG_MOVE_EVENT) {
             printTouchEvent("onMoveEvent:", x, y, eventTime);
         }
+        if (mThothHold) { // Thoth hold-menus: the finger now selects a menu item
+            helium314.keyboard.hermes.ThothHoldMenu.onKeyMove(x, y);
+            return;
+        }
         if (mIsTrackingForActionDisabled) {
             return;
         }
@@ -1075,6 +1081,21 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
 
     private void onUpEventInternal(final int x, final int y, final long eventTime) {
         sTimerProxy.cancelKeyTimersOf(this);
+        if (mThothHold) { // Thoth hold-menus: the release belongs to the menu (item chosen, quick toggle, or cancel)
+            mThothHold = false;
+            resetKeySelectionByDraggingFinger();
+            mIsDetectingGesture = false;
+            setReleasedKeyGraphics(mCurrentKey, true);
+            mCurrentKey = null;
+            mCurrentRepeatingKeyCode = Constants.NOT_A_CODE;
+            if (mKeySwipeAllowed) {
+                mKeySwipeAllowed = false;
+                sInKeySwipe = false;
+                mTouchpadHandler.disableTouchpadMode();
+            }
+            helium314.keyboard.hermes.ThothHoldMenu.onKeyUp(x, y);
+            return;
+        }
         final boolean isInDraggingFinger = mIsInDraggingFinger;
         final boolean isInSlidingKeyInput = mIsInSlidingKeyInput;
         resetKeySelectionByDraggingFinger();
@@ -1179,6 +1200,21 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
             sListener.onReleaseKey(popupKeyCode, false);
             return;
         }
+        if ((code == KeyCode.HERMES_MIC || (code == Constants.CODE_SPACE && key.getPopupKeys() == null))
+                && sDrawingProxy instanceof android.view.View
+                && helium314.keyboard.hermes.ThothHoldMenu.openFromKey((android.view.View) sDrawingProxy, code,
+                        key.getX(), key.getY(), key.getWidth(), key.getHeight(), mLastX, mLastY)) {
+            // Thoth hold-menus: a small menu is open above the key; moves and the release now go to it.
+            // (space: a quick release without moving still toggles English <-> Hinglish, mic: release outside = nothing)
+            cancelKeyTracking();
+            sListener.onReleaseKey(code, false);
+            mThothHold = true;
+            if (mKeySwipeAllowed) {
+                mKeySwipeAllowed = false;
+                sInKeySwipe = false;
+            }
+            return;
+        }
         if (code == Constants.CODE_SPACE && key.getPopupKeys() == null
                 && helium314.keyboard.hermes.ThothLang.INSTANCE.spaceToggleEnabled()) {
             // Thoth: long-press space = one-tap English <-> Hinglish (emoji key long-press and the nav-bar switcher are untouched)
@@ -1237,6 +1273,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
 
     private void onCancelEventInternal() {
         sTimerProxy.cancelKeyTimersOf(this);
+        if (mThothHold) { mThothHold = false; helium314.keyboard.hermes.ThothHoldMenu.cancel(); }
         setReleasedKeyGraphics(mCurrentKey, true);
         resetKeySelectionByDraggingFinger();
         dismissPopupKeysPanel();
@@ -1303,6 +1340,12 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         }
 
         int delay = getLongPressTimeout(code);
+        // Thoth hold-menus: the mic key only holds when its Hold actions switch is on; its hold time is longer than other keys
+        if (code == KeyCode.HERMES_MIC) {
+            final long micMs = helium314.keyboard.hermes.ThothHoldMenu.holdMsFor(code, Settings.getValues().mKeyLongpressTimeout);
+            if (micMs <= 0) return;
+            delay = (int) micMs;
+        }
         if (delay <= 0) return;
         sTimerProxy.startLongPressTimerOf(this, delay);
     }

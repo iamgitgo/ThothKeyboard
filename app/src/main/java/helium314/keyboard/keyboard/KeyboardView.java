@@ -350,6 +350,8 @@ public class KeyboardView extends View {
             return;
         }
         onDrawKeyTopVisuals(key, canvas, paint, params);
+        // Thoth hold-menus: subtle corner dot on keys that have a hold menu (space, mic)
+        helium314.keyboard.hermes.ThothHoldMenu.drawKeyDot(canvas, key.getCode(), key.getDrawWidth(), getResources().getDisplayMetrics().density);
 
         canvas.translate(-keyDrawX, -keyDrawY);
     }

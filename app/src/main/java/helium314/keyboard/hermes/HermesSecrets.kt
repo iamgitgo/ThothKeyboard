@@ -69,9 +69,34 @@ object HermesSettings {
     /** Flips Spanish mode for [pkg]; returns the new state. */
     fun toggleSpanishMode(c: Context, pkg: String?): Boolean {
         val next = ThothTranslate.toggle(prefs(c).getString("spanish_apps", null), pkg)
-        prefs(c).edit { putString("spanish_apps", next) }
-        return ThothTranslate.isOn(next, pkg)
+        val on = ThothTranslate.isOn(next, pkg)
+        prefs(c).edit {
+            putString("spanish_apps", next)
+            // exclusive with Chinese supplier mode in the same app
+            if (on && chineseModeOn(c, pkg)) putString("chinese_apps", ThothTranslate.toggle(prefs(c).getString("chinese_apps", null), pkg))
+        }
+        return on
     }
+
+    /**
+     * Hold-menus (11-29): apps (package names only) where the AI key opens the English -> Chinese preview (supplier chats).
+     * Same storage shape as Spanish mode; the two are exclusive per app (turning one on turns the other off).
+     */
+    fun chineseModeOn(c: Context, pkg: String?): Boolean = ThothTranslate.isOn(prefs(c).getString("chinese_apps", null), pkg)
+    /** Flips Chinese supplier mode for [pkg] (and clears Spanish mode there when turning it on); returns the new state. */
+    fun toggleChineseMode(c: Context, pkg: String?): Boolean {
+        val next = ThothTranslate.toggle(prefs(c).getString("chinese_apps", null), pkg)
+        val on = ThothTranslate.isOn(next, pkg)
+        prefs(c).edit {
+            putString("chinese_apps", next)
+            if (on && spanishModeOn(c, pkg)) putString("spanish_apps", ThothTranslate.toggle(prefs(c).getString("spanish_apps", null), pkg))
+        }
+        return on
+    }
+
+    /** Hold actions switches (Settings > Hold actions): default ON. */
+    fun holdOn(c: Context, key: HoldKey): Boolean = ThothHold.isOn({ k -> prefs(c).takeIf { it.contains(k) }?.getBoolean(k, true) }, key)
+    fun setHoldOn(c: Context, key: HoldKey, on: Boolean) = ThothHold.setOn({ k, v -> prefs(c).edit { putBoolean(k, v) } }, key, on)
 
     /** Thoth E: show a pinyin line under the Chinese preview (off by default; costs one more call). */
     fun showPinyin(c: Context) = prefs(c).getBoolean("show_pinyin", false)

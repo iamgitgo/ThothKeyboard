@@ -668,6 +668,8 @@ class KeyboardSwitcher private constructor() {
             inputView.root.setKeyboardTopPadding(newKeyboard.mTopPadding)
             inputView.keyboardView.setKeyPreviewPopupEnabled(currentSettingsValues.mKeyPreviewPopupOn)
             inputView.keyboardView.updateShortcutKey(richImm.isShortcutImeReady)
+            // Thoth hold-menus: the ?123 page shows the stamp chip row (Date, Time, ..., Unit converter)
+            latinIME.onThothKeyboardPage(keyboardElement == KeyboardElement.SYMBOLS || keyboardElement == KeyboardElement.SYMBOLS_SHIFTED)
             val subtypeChanged = (oldKeyboard == null) || newKeyboard.mId.subtype != oldKeyboard.mId.subtype
             val languageOnSpacebarFormatType = LanguageOnSpacebarUtils.getLanguageOnSpacebarFormatType(newKeyboard.mId.subtype)
             val hasMultipleEnabledIMEsOrSubtypes = richImm.hasMultipleEnabledIMEsOrSubtypes(true)

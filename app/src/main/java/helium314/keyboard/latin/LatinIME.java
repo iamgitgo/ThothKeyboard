@@ -118,6 +118,11 @@ public class LatinIME extends InputMethodService implements
     // TODO: Move these {@link View}s to {@link KeyboardSwitcher}.
     private SuggestionStripView mSuggestionStripView;
 
+    /** Thoth hold-menus: the keyboard page changed; the ?123 (symbols) page gets its stamp chip row, other pages drop it. */
+    public void onThothKeyboardPage(boolean symbols) {
+        mHandler.post(() -> helium314.keyboard.hermes.HermesController.INSTANCE.onKeyboardPage(this, mInputLogic.mConnection, symbols));
+    }
+
     /** Thoth H: repaint the AI key / mic state after the AI-off app list changed. */
     public void refreshAiKey() {
         if (mSuggestionStripView != null) mSuggestionStripView.updateAiKey();
@@ -779,6 +784,8 @@ public class LatinIME extends InputMethodService implements
     void onStartInputViewInternal(EditorInfo editorInfo, boolean restarting) {
         super.onStartInputView(editorInfo, restarting);
         helium314.keyboard.hermes.HermesController.INSTANCE.onFieldChanged();
+        helium314.keyboard.hermes.HermesController.INSTANCE.bind(this, mInputLogic.mConnection); // hold-menus: space / mic holds act through this
+        helium314.keyboard.hermes.ThothHoldMenu.INSTANCE.refreshSwitches(this);
         helium314.keyboard.hermes.SeedDictionary.INSTANCE.importOnce(this);
         helium314.keyboard.hermes.MyWords.INSTANCE.init(this);
         helium314.keyboard.hermes.ThothLang.INSTANCE.init(this);

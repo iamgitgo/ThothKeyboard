@@ -6,6 +6,7 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -29,6 +30,7 @@ class ThothIconStrip(context: Context, attrs: android.util.AttributeSet?) : Line
     private var aiOnAccent = 0
     /** Layout tweak 11-29: what the second icon does (Settings > Top strip slot); read again every time the strip attaches. */
     private var slot = ThothLayout.StripSlot.DEFAULT
+    private val holdDots = HashMap<String, ThothHoldMenu.DotDrawable>() // hold-menu corner dots (declared before init)
 
     private fun slotIcon(s: ThothLayout.StripSlot) = when (s) {
         ThothLayout.StripSlot.CLIPBOARD -> helium314.keyboard.latin.R.drawable.thoth_ic_clipboard
@@ -53,12 +55,33 @@ class ThothIconStrip(context: Context, attrs: android.util.AttributeSet?) : Line
         ThothLayout.ITEMS.forEach { item ->
             val v = if (item.label != null) aiButton(item, colors) else iconButton(item, colors)
             v.contentDescription = item.description
-            if (Build.VERSION.SDK_INT >= 26) v.tooltipText = ThothLayout.tooltip(item) // long-press name
+            // keys with a hold menu do not show the long-press name tooltip (the hold opens their menu instead)
+            if (Build.VERSION.SDK_INT >= 26 && item.id !in HOLD_IDS) v.tooltipText = ThothLayout.tooltip(item) // long-press name
             v.isClickable = true
             v.setOnClickListener { onCode?.invoke(item.code) }
             views[item.id] = v
             addView(v)
         }
+        // hold-menus (11-29): AI, the Clipboard slot and Snippets open a small menu on a hold; a tap is unchanged
+        ThothHoldMenu.attachStrip(views["ai"]!!) { HoldKey.AI }
+        ThothHoldMenu.attachStrip(views["slot"]!!) { if (slot == ThothLayout.StripSlot.CLIPBOARD) HoldKey.CLIPBOARD else null }
+        ThothHoldMenu.attachStrip(views["snippets"]!!) { HoldKey.SNIPPETS }
+        if (Build.VERSION.SDK_INT >= 23) {
+            holdDots["ai"] = ThothHoldMenu.DotDrawable(resources.displayMetrics.density, 0).also { (views["ai"] as ViewGroup).getChildAt(0).foreground = it }
+            holdDots["slot"] = ThothHoldMenu.DotDrawable(resources.displayMetrics.density, 0).also { views["slot"]!!.foreground = it }
+            holdDots["snippets"] = ThothHoldMenu.DotDrawable(resources.displayMetrics.density, 0).also { views["snippets"]!!.foreground = it }
+        }
+        refreshHoldDots()
+    }
+
+
+    /** Corner dot on every strip key that has a hold menu (and whose Hold actions switch is on). Re-read on every field start. */
+    fun refreshHoldDots() {
+        ThothHoldMenu.refreshSwitches(context)
+        val base = ThothHoldMenu.dotColor()
+        holdDots["ai"]?.apply { shown = ThothHoldMenu.switchOn(HoldKey.AI); setDotColor(((aiText?.currentTextColor ?: base) and 0x00FFFFFF) or 0xB0000000.toInt()) }
+        holdDots["slot"]?.apply { shown = ThothHoldMenu.switchOn(HoldKey.CLIPBOARD) && slot == ThothLayout.StripSlot.CLIPBOARD; setDotColor(base) }
+        holdDots["snippets"]?.apply { shown = ThothHoldMenu.switchOn(HoldKey.SNIPPETS); setDotColor(base) }
     }
 
     private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
@@ -124,6 +147,7 @@ class ThothIconStrip(context: Context, attrs: android.util.AttributeSet?) : Line
     fun setBlocked(blocked: Boolean, appOff: Boolean = false, micOff: Boolean = false) {
         views["ai"]?.alpha = if (blocked) 0.35f else 1f
         applySlot(HermesSettings.stripSlot(context)) // runs on every field start, so a changed Top strip slot shows at once
+        refreshHoldDots()
         if (appOff != this.appOff) { this.appOff = appOff; setOffline(ThothPrivacy.isOffline()) }
     }
 
@@ -157,6 +181,7 @@ class ThothIconStrip(context: Context, attrs: android.util.AttributeSet?) : Line
     }
 
     private companion object {
+        val HOLD_IDS = setOf("ai", "slot", "snippets")
         const val OFFLINE_GREY = 0xFF5F6368.toInt()
         const val OFFLINE_TEXT = 0xFFE8EAED.toInt()
     }

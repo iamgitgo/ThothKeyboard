@@ -31,7 +31,8 @@ object HermesController {
 
     // Thoth E: WRITE / TRANS / EXPLAIN = the grouped writing helpers under More; TONE = the formal-to-casual slider
     // Thoth F: VAULT = Hermes + Obsidian page (Capture, Remind, Project note, Find note, Dates, Photo to text, Voice note)
-    private enum class Page { MAIN, MORE, TOOLS, SNIPPETS, BLANKS, SEND, SHORTCUTS, MAC, CLIPS, OVERFLOW, WRITE, TRANS, EXPLAIN, TONE, VAULT, CAPTURE, PROJECTS, DATES, VNOTE, EDIT, COPIED }
+    private enum class Page { MAIN, MORE, TOOLS, SNIPPETS, BLANKS, SEND, SHORTCUTS, MAC, CLIPS, OVERFLOW, WRITE, TRANS, EXPLAIN, TONE, VAULT, CAPTURE, PROJECTS, DATES, VNOTE, EDIT, COPIED,
+        HOLD, SAVESNIP, TXTSHORT, SYMBOLS } // hold-menus 11-29: HOLD = status row for a hold action, SAVESNIP = folder picker, TXTSHORT = text shortcut list, SYMBOLS = chip row on the ?123 page
 
     // Thoth G state (memory only): snippet folder chip, {date}/{time} values still to tap through, selection helper row
     private var snippetFolder: String? = null           // null = All
@@ -97,7 +98,7 @@ object HermesController {
     fun anchorView(): View? = anchor?.get()
 
     /** True while one of our rows (Tools / Snippets / Send / ...) is open; used by the Back gesture handler. */
-    val isOpen get() = popup != null
+    val isOpen get() = popup != null && page != Page.SYMBOLS // the ?123 chip row is not a row the Back gesture should close first
 
     /** called when the user switches to another text field / the keyboard is hidden */
     fun onFieldChanged() {
@@ -172,8 +173,8 @@ object HermesController {
     }
 
     /** Opens the row at [start]; tapping the same icon again closes it, another icon switches. */
-    private fun open(ime: LatinIME, connection: RichInputConnection, start: Page) {
-        if (popup != null) { val same = home == start; dismiss(); if (same) return }
+    private fun open(ime: LatinIME, connection: RichInputConnection, start: Page, autoMode: Boolean = true) {
+        if (popup != null) { val same = home == start && start != Page.SYMBOLS; dismiss(); if (same && autoMode) return }
         val view = anchor?.get() ?: return
         lastIme = WeakReference(ime); lastConn = WeakReference(connection)
         page = start; home = start
@@ -191,8 +192,79 @@ object HermesController {
         showPopup(view, ime, connection, true)
         // Thoth S: per-app Spanish mode. The tap on the AI key IS the user's tap: it opens the ES preview at once.
         // Only the package name decides this; nothing on screen is read and nothing is sent without Replace/Copy.
-        if (start == Page.MAIN && HermesSettings.spanishModeOn(view.context, ime.currentInputEditorInfo?.packageName))
+        if (autoMode && start == Page.MAIN && HermesSettings.spanishModeOn(view.context, ime.currentInputEditorInfo?.packageName))
             run(view, ime, connection, ModeRef.Builtin(HermesMode.TRANSLATE_ES))
+        // Hold-menus: per-app Chinese supplier mode, same machinery: the AI tap opens the English -> Chinese preview
+        else if (autoMode && start == Page.MAIN && HermesSettings.chineseModeOn(view.context, ime.currentInputEditorInfo?.packageName))
+            run(view, ime, connection, ModeRef.Builtin(HermesMode.TRANSLATE_ZH))
+    }
+
+    // ================================================================================================================
+    // Hold-menus (11-29): the glue (ThothHoldMenu) decides WHEN a menu opens and WHICH item was chosen; everything an item
+    // does is the existing feature, started from here exactly like the matching chip (same gates, same toasts).
+    // ================================================================================================================
+
+    /** Remembers the live keyboard + connection so a hold on a keyboard key (space, mic) can act without a prior open(). */
+    fun bind(ime: LatinIME, connection: RichInputConnection) { lastIme = WeakReference(ime); lastConn = WeakReference(connection) }
+
+    /** Password / e-mail field, banking-payment app, or no field at all: no hold menu opens. */
+    fun holdFieldBlocked(): Boolean { val ime = lastIme?.get() ?: return true; return isBlocked(ime) }
+
+    fun holdLabelState(): ThothHold.LabelState {
+        val ime = lastIme?.get(); val ctx = anchor?.get()?.context ?: ime ?: return ThothHold.LabelState()
+        val pkg = ime?.currentInputEditorInfo?.packageName
+        return ThothHold.LabelState(ThothLang.isHinglish(), HermesSettings.spanishModeOn(ctx, pkg), HermesSettings.chineseModeOn(ctx, pkg), HermesSettings.dictateClean(ctx))
+    }
+
+    private fun holdToast(msg: String) { anchor?.get()?.context?.let { android.widget.Toast.makeText(it, msg, android.widget.Toast.LENGTH_SHORT).show() } }
+
+    /** Opens [start] fresh (closing any open row first) without the per-app auto preview. */
+    private fun openFresh(ime: LatinIME, connection: RichInputConnection, start: Page) = open(ime, connection, start, autoMode = false)
+
+    /** The user released over [id]. Returns a message when nothing could be done (shown by the glue as a toast). */
+    fun holdSelect(id: String): String? {
+        val ime = lastIme?.get() ?: return "Keyboard is not ready"
+        val conn = lastConn?.get() ?: return "Keyboard is not ready"
+        val view = anchor?.get() ?: return "Keyboard is not ready"
+        val pkg = pkgOf(ime)
+        when (id) {
+            ThothHold.LANG_EN -> ThothLang.set(ThothHinglish.Mode.ENGLISH)
+            ThothHold.LANG_HI -> ThothLang.set(ThothHinglish.Mode.HINGLISH)
+            ThothHold.SPANISH -> {
+                if (pkg == null) return "Can't tell which app this is"
+                val on = HermesSettings.toggleSpanishMode(view.context, pkg)
+                holdToast(if (on) "Spanish chat mode ON here \u2014 the AI key opens the ES preview" else "Spanish chat mode OFF here")
+            }
+            ThothHold.CHINESE -> {
+                if (pkg == null) return "Can't tell which app this is"
+                val on = HermesSettings.toggleChineseMode(view.context, pkg)
+                holdToast(if (on) "Chinese supplier mode ON here \u2014 the AI key opens the English\u2192Chinese preview" else "Chinese supplier mode OFF here")
+            }
+            ThothHold.CLEAN_TOGGLE -> {
+                val on = !HermesSettings.dictateClean(view.context); HermesSettings.setDictateClean(view.context, on)
+                holdToast(if (on) "Clean dictation ON" else "Clean dictation OFF")
+            }
+            ThothHold.VOICE_NOTE -> { openFresh(ime, conn, Page.VAULT); if (popup != null) voiceNote(view, ime, conn) }
+            ThothHold.PHOTO_TEXT -> { openFresh(ime, conn, Page.VAULT); if (popup != null) startScan(view, ime) }
+            ThothHold.ASK, ThothHold.SUMMARIZE, ThothHold.EXPLAIN -> {
+                val mode = when (id) { ThothHold.ASK -> HermesMode.ASK; ThothHold.SUMMARIZE -> HermesMode.SUMMARIZE; else -> HermesMode.EXPLAIN }
+                openFresh(ime, conn, Page.MAIN)
+                if (popup != null && !isBlocked(ime)) run(view, ime, conn, ModeRef.Builtin(mode))
+            }
+            ThothHold.SEND_MAC -> { openFresh(ime, conn, Page.HOLD); if (popup != null) sendClipToMac(view, ime, conn) }
+            ThothHold.SNIP_FOLDERS -> openFresh(ime, conn, Page.SNIPPETS)
+            ThothHold.SNIP_SAVE -> openFresh(ime, conn, Page.SAVESNIP)
+            ThothHold.SHORTCUTS -> openFresh(ime, conn, Page.TXTSHORT)
+        }
+        return null
+    }
+
+    /** Called when the keyboard page changes: the ?123 page gets the stamp chip row, any other page removes it. */
+    fun onKeyboardPage(ime: LatinIME, connection: RichInputConnection, symbols: Boolean) {
+        if (!symbols) { if (popup != null && page == Page.SYMBOLS) dismiss(); return }
+        if (popup != null) return // another row is open: leave it alone
+        if (anchor?.get() == null || !ime.isInputViewShown || isBlocked(ime)) return
+        open(ime, connection, Page.SYMBOLS, autoMode = false)
     }
 
     /** Where a Back chip goes from [p]; null = close the row. */
@@ -539,6 +611,35 @@ object HermesController {
                     add("\u21B6 Undo") { editKey(ime, KeyCode.UNDO, "Undo sent") }
                     add("\u21B7 Redo") { editKey(ime, KeyCode.REDO, "Redo sent") }
                 }
+            }
+            Page.HOLD -> { // hold action in progress (Send to Mac): only Close; the toast + status line carry the result
+                add("\u2715 Close") { dismiss() }
+                if (undoOriginal != null) add("Undo") { undo(ime, connection) }
+            }
+            Page.SAVESNIP -> { // hold on Snippets > Save as snippet: pick the folder; the tap saves the selected text (else the field text)
+                add("\u2715 Close") { dismiss() }
+                if (statusText.isEmpty()) statusText = "Save selected text (else field text) into:"
+                val folders = HermesSnippets.folders(HermesSnippets.list(view.context))
+                add("No folder", accent = true) { saveSnippet(view, ime, connection, "") }
+                folders.forEach { f -> add(f, tool = true) { saveSnippet(view, ime, connection, f) } }
+            }
+            Page.TXTSHORT -> { // hold on Snippets > Shortcuts list: tap a shortcut to insert its text
+                add("\u2715 Close") { dismiss() }
+                val map = ThothTyping.shortcutMap()
+                if (map.isEmpty()) statusText = "No text shortcuts \u2014 add them in Thoth Keyboard > Typing"
+                else if (statusText.isEmpty()) statusText = "Tap to insert. Typing the key then ; expands it too."
+                map.forEach { (k, v) -> add("$k;", tool = true) { insertShortcut(view, ime, connection, v) } }
+                if (undoOriginal != null) add("Undo") { undo(ime, connection) }
+            }
+            Page.SYMBOLS -> { // ?123 page: stamp chips. Only entry points; Calc / Currency use the Tools feature, Unit has its own tiny local converter
+                add("Date", tool = true) { insertPlain(ime, connection, HermesTools.dateStamp()) }
+                add("Time", tool = true) { insertPlain(ime, connection, HermesTools.timeStamp()) }
+                add("Date+time", tool = true) { insertPlain(ime, connection, HermesTools.dateTimeStamp()) }
+                add("Daily note", tool = true) { insertPlain(ime, connection, ThothVault.dateChips(java.util.Calendar.getInstance()).first().text) }
+                add("Calculator", tool = true) { calcOrConvert(view, ime, connection) }
+                add("Currency", tool = true) { currencyChip(view, ime, connection) }
+                add("Unit converter", tool = true) { unitConvert(ime, connection) }
+                if (undoOriginal != null) add("Undo") { undo(ime, connection) }
             }
             Page.VNOTE -> {
                 if (ThothVoiceNote.isRecording) {
@@ -1126,6 +1227,47 @@ object HermesController {
         setBusy(false, "Calculated \u2014 Undo available")
     }
 
+    // ---- hold-menus helpers ----
+
+    /** ?123 Currency chip: the existing "100 usd to inr" converter; explains the format when nothing matches. */
+    private fun currencyChip(view: View, ime: LatinIME, connection: RichInputConnection) {
+        connection.finishComposingText()
+        val before = connection.getTextBeforeCursor(200, 0)?.toString() ?: ""
+        if (HermesTools.findCurrency(before) == null) { setBusy(false, "Type e.g. 100 usd to inr, then tap Currency"); return }
+        calcOrConvert(view, ime, connection)
+    }
+
+    /** ?123 Unit chip: "5 km to mi" -> "3.1069 mi" (local, no network, Undo available). */
+    private fun unitConvert(ime: LatinIME, connection: RichInputConnection) {
+        connection.finishComposingText()
+        val before = connection.getTextBeforeCursor(80, 0)?.toString() ?: ""
+        val hit = ThothUnits.find(before)
+        if (hit == null) { setBusy(false, "Type e.g. 5 km to mi or 70 f to c, then tap Unit converter"); return }
+        replaceTail(ime, hit.first, hit.second)
+        anchor?.get()?.let { render(it, ime, connection, true) }
+        setBusy(false, "Converted \u2014 Undo available")
+    }
+
+    /** Snippets hold > Save as snippet: selected text, else the whole field, goes into [folder] ("" = no folder). Local only. */
+    private fun saveSnippet(view: View, ime: LatinIME, connection: RichInputConnection, folder: String) {
+        if (isBlocked(ime)) { setBusy(false, blockedMsg(ime)); return }
+        val text = readText(ime, connection)?.first?.trim()
+        if (text.isNullOrBlank()) { setBusy(false, "Nothing to save \u2014 select text or type something first"); return }
+        val body = text.take(2000)
+        val name = ThothHold.snippetName(body)
+        HermesSnippets.save(view.context, ThothHold.appendSnippet(HermesSnippets.raw(view.context), folder, name, body))
+        dismiss()
+        android.widget.Toast.makeText(view.context, "Saved snippet \"$name\"" + if (folder.isEmpty()) "" else " in $folder", android.widget.Toast.LENGTH_SHORT).show()
+    }
+
+    /** Snippets hold > Shortcuts list: inserts one expansion ({date} / {time} filled in) at the cursor. */
+    private fun insertShortcut(view: View, ime: LatinIME, connection: RichInputConnection, expansion: String) {
+        val now = java.util.Calendar.getInstance()
+        val text = ThothSnippetText.resolve(expansion, ThothSmartDates.format(now, ThothTyping.dateFormat(view.context)),
+            java.text.SimpleDateFormat("h:mm a", java.util.Locale.US).format(now.time))
+        insertPlain(ime, connection, text)
+    }
+
     private fun replaceTail(ime: LatinIME, matched: String, out: String) {
         val ic = ime.currentInputConnection ?: return
         ic.beginBatchEdit()
@@ -1171,6 +1313,15 @@ object HermesController {
         if (isBlocked(ime)) { setBusy(false, blockedMsg(ime)); return }
         val text = textForSend(view, ime, connection)
         if (text.isNullOrBlank()) { setBusy(false, "Nothing to send \u2014 type, select or copy text first"); return }
+        netTask(view, "Sending to Mac\u2026") { ep, tk -> HermesMac.sendToMac(ep, tk, text) }
+    }
+
+    /** Clipboard hold > Send to Mac: the SELECTED text, else the phone clipboard (never the whole field). Same route + toast as Send to Mac. */
+    private fun sendClipToMac(view: View, ime: LatinIME, connection: RichInputConnection) {
+        if (isBlocked(ime)) { setBusy(false, blockedMsg(ime)); return }
+        connection.finishComposingText()
+        val text = (connection.getSelectedText(0)?.toString()?.takeIf { it.isNotBlank() } ?: clipboardText(view.context))?.take(MAX_CHARS)
+        if (text.isNullOrBlank()) { setBusy(false, "Nothing to send \u2014 copy or select text first"); return }
         netTask(view, "Sending to Mac\u2026") { ep, tk -> HermesMac.sendToMac(ep, tk, text) }
     }
 
