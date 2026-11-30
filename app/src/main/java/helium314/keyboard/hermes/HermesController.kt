@@ -618,7 +618,7 @@ object HermesController {
             }
             Page.SAVESNIP -> { // hold on Snippets > Save as snippet: pick the folder; the tap saves the selected text (else the field text)
                 add("\u2715 Close") { dismiss() }
-                if (statusText.isEmpty()) statusText = "Save selected text (else field text) into:"
+                if (statusText.isEmpty()) statusText = "Save into:"
                 val folders = HermesSnippets.folders(HermesSnippets.list(view.context))
                 add("No folder", accent = true) { saveSnippet(view, ime, connection, "") }
                 folders.forEach { f -> add(f, tool = true) { saveSnippet(view, ime, connection, f) } }

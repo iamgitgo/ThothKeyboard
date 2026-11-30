@@ -187,7 +187,7 @@ object ThothHoldMenu {
         val offline = ThothPrivacy.isOffline()
         val items = ThothHold.labelled(key, HermesController.holdLabelState())
         val itemH = dp(ctx, 46); val pad = dp(ctx, 4)
-        val width = maxOf(dp(ctx, 210), (keyBox.r - keyBox.l).toInt())
+        val width = maxOf(dp(ctx, 270), (keyBox.r - keyBox.l).toInt())
         val total = items.size * itemH + 2 * pad
         val root = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
