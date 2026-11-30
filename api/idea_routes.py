@@ -11,7 +11,9 @@ Rules (SPEC 11-30, MainSync Agent Contract):
 """
 from __future__ import annotations
 
+import contextlib
 import datetime
+import fcntl
 import hashlib
 import json
 import os
@@ -29,6 +31,24 @@ SOURCES = ("lock", "keyboard", "share", "voice", "isha", "app")
 ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")  # client id is never used as a filename
 
 _lock = threading.Lock()
+
+
+@contextlib.contextmanager
+def registry_lock():
+    """Thread lock + cross-process flock: the API server (save) and the Phase 2 jobs (triage, CLI) both rewrite the whole
+    registry, so every load-modify-write must hold this. Re-entrant per thread is NOT supported: never nest."""
+    with _lock:
+        lockfile = os.environ.get("KB_IDEA_LOCK", os.path.expanduser("~/.hermes/locks/ideas-registry.lock"))  # outside the vault
+        os.makedirs(os.path.dirname(lockfile), exist_ok=True)
+        fd = os.open(lockfile, os.O_RDWR | os.O_CREAT, 0o644)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            yield
+        finally:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_UN)
+            finally:
+                os.close(fd)
 
 
 class IdeaError(ValueError):
@@ -129,7 +149,7 @@ def save(client_id, text, source="app", now: datetime.datetime | None = None) ->
         raise IdeaError("bad source")
     text = clean(text)
     now = now or datetime.datetime.now()
-    with _lock:
+    with registry_lock():
         reg = _load_registry()
         if any(e.get("client_id") == client_id for e in reg["ideas"]):
             return {"ok": True, "saved": True, "duplicate": True}
