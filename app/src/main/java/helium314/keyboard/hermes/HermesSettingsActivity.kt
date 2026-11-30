@@ -86,6 +86,10 @@ class HermesSettingsActivity : Activity() {
             text = "Letter holds (hold any letter) + Panic off"
             setOnClickListener { startActivity(android.content.Intent(context, ThothLetterActivity::class.java)) }
         })
+        col.addView(Button(this).apply { // Idea System Phase 1
+            text = "New idea (capture box)"
+            setOnClickListener { startActivity(ThothIdeaActivity.intent(context, ThothIdea.Source.APP)) }
+        })
         col.addView(Button(this).apply {
             text = "Network privacy + offline switch"
             setOnClickListener { startActivity(android.content.Intent(context, ThothPrivacyActivity::class.java)) }

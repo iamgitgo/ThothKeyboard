@@ -16,9 +16,9 @@ class ThothLayoutTest {
         assertTrue(ThothLayout.ITEMS.none { it.id == "mic" || it.code == KeyCode.HERMES_MIC })
     }
 
-    @Test fun slotDefaultsToClipboardWithFiveChoices() {
+    @Test fun slotDefaultsToClipboardWithSixChoices() {
         assertEquals(ThothLayout.StripSlot.CLIPBOARD, ThothLayout.StripSlot.DEFAULT)
-        assertEquals(listOf("clipboard", "capture", "translate", "selection", "remind"), ThothLayout.StripSlot.entries.map { it.id })
+        assertEquals(listOf("clipboard", "capture", "translate", "selection", "remind", "idea"), ThothLayout.StripSlot.entries.map { it.id })
         assertEquals(ThothLayout.StripSlot.CLIPBOARD, ThothLayout.StripSlot.fromId(null))
         assertEquals(ThothLayout.StripSlot.CLIPBOARD, ThothLayout.StripSlot.fromId("garbage"))
         assertEquals(ThothLayout.StripSlot.REMIND, ThothLayout.StripSlot.fromId("remind"))

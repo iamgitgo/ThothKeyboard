@@ -24,7 +24,8 @@ object ThothLayout {
         CAPTURE("capture", "Quick capture", "Quick capture"),
         TRANSLATE("translate", "Translate copied", "Translate copied text"),
         SELECTION("selection", "Selection row", "Selection row"),
-        REMIND("remind", "Remind me", "Remind me");
+        REMIND("remind", "Remind me", "Remind me"),
+        IDEA("idea", "Idea capture", "Save an idea");
 
         companion object {
             val DEFAULT = CLIPBOARD

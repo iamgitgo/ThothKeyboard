@@ -124,6 +124,46 @@ SPDX-License-Identifier: Apache-2.0 AND GPL-3.0-only
                 android:taskAffinity=""
                 android:exported="false" />
 
+        <!-- Idea System Phase 1: capture screen. Shows over the lock screen, never asks to unlock, write-only. Own task so it does not drag the settings along. -->
+        <activity android:name="helium314.keyboard.hermes.ThothIdeaActivity"
+                android:label="New idea"
+                android:theme="@android:style/Theme.DeviceDefault.DayNight"
+                android:showWhenLocked="true"
+                android:taskAffinity="org.thoth.keyboard.idea"
+                android:launchMode="singleTask"
+                android:windowSoftInputMode="stateVisible|adjustResize"
+                android:exported="false" />
+
+        <!-- Share sheet target "Add to Ideas" (text and links from Instagram, Chrome ...). Opens the capture screen with the text filled in. -->
+        <activity-alias android:name="helium314.keyboard.hermes.ThothIdeaShareAlias"
+                android:targetActivity="helium314.keyboard.hermes.ThothIdeaActivity"
+                android:label="Add to Ideas"
+                android:icon="@drawable/thoth_ic_idea_launcher"
+                android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- Launcher / lock-screen shortcut entry "Thoth Idea": this is what Samsung's Lock screen > Shortcuts picker lists -->
+        <activity-alias android:name="helium314.keyboard.hermes.ThothIdeaLaunchAlias"
+                android:targetActivity="helium314.keyboard.hermes.ThothIdeaActivity"
+                android:label="Thoth Idea"
+                android:icon="@drawable/thoth_ic_idea_launcher"
+                android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- Idea System: retries queued ideas when the network is back (JobScheduler, exponential back-off) -->
+        <service android:name="helium314.keyboard.hermes.ThothIdeaSyncService"
+                android:permission="android.permission.BIND_JOB_SERVICE"
+                android:exported="false" />
+
         <activity android:name="helium314.keyboard.hermes.ThothMicPermissionActivity"
                 android:label="Thoth Keyboard"
                 android:theme="@android:style/Theme.Translucent.NoTitleBar"

@@ -33,6 +33,7 @@ object ThothPrivacy {
         VOICE_NOTE("Voice note", "voice_note"),         // Thoth F: voice note to text: audio chunks go to YOUR Mac (Whisper), nothing is kept
         VAULT("Obsidian & reminders", "vault"),         // Thoth F: capture, project note, vault search, remind me: all to YOUR Mac
         OCR("Photo to text", "ocr"),                    // Thoth F: the picked image goes to YOUR Mac (Apple Vision) and is not kept
+        IDEAS("Ideas", "ideas"),                        // Idea System: POST /v1/idea (write-only, text only) + queued voice to /v1/stt, both to YOUR Mac
         RATES("Currency rates", "rates"), // Tools > Calc: not in the original list, but it is a network path so it is covered too
     }
 

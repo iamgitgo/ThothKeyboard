@@ -38,6 +38,7 @@ class ThothIconStrip(context: Context, attrs: android.util.AttributeSet?) : Line
         ThothLayout.StripSlot.TRANSLATE -> helium314.keyboard.latin.R.drawable.thoth_ic_translate
         ThothLayout.StripSlot.SELECTION -> helium314.keyboard.latin.R.drawable.thoth_ic_selection
         ThothLayout.StripSlot.REMIND -> helium314.keyboard.latin.R.drawable.thoth_ic_remind
+        ThothLayout.StripSlot.IDEA -> helium314.keyboard.latin.R.drawable.thoth_ic_idea
     }
 
     /** Repaints the slot icon + names for [s] in place (same size, no layout change). */

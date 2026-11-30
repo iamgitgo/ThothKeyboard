@@ -164,6 +164,7 @@ object HermesController {
             ThothLayout.StripSlot.CLIPBOARD -> { dismiss(); sendCode(ime, KeyCode.CLIPBOARD) }
             ThothLayout.StripSlot.CAPTURE -> { open(ime, connection, Page.CAPTURE); if (popup != null) { statusText = captureHint(); status?.text = statusText } }
             ThothLayout.StripSlot.SELECTION -> { editAuto = false; open(ime, connection, Page.EDIT) }
+            ThothLayout.StripSlot.IDEA -> { dismiss(); openIdea(ime, connection) }
             ThothLayout.StripSlot.TRANSLATE -> {
                 open(ime, connection, Page.COPIED)
                 val v = anchor?.get()
@@ -300,7 +301,7 @@ object HermesController {
         val conn = lastConn?.get() ?: return "Keyboard is not ready"
         val view = anchor?.get() ?: return "Keyboard is not ready"
         if (item.network && ThothPrivacy.isOffline()) return ThothPrivacy.OFFLINE_MESSAGE
-        if (item.act != Act.KILL && item.act != Act.NUMBER_ROW && isBlocked(ime)) return blockedMsg(ime) // number row = layout setting, allowed everywhere
+        if (item.act != Act.KILL && item.act != Act.NUMBER_ROW && item.act != Act.IDEA && isBlocked(ime)) return blockedMsg(ime) // number row = layout setting, allowed everywhere
         fun withRow(start: Page, block: () -> Unit) { openFresh(ime, conn, start); if (popup != null && !isBlocked(ime)) block() }
         fun mode(m: HermesMode) = withRow(Page.MAIN) { run(view, ime, conn, ModeRef.Builtin(m)) }
         fun code(c: Int) = ime.onCodeInput(c, helium314.keyboard.latin.common.Constants.SUGGESTION_STRIP_COORDINATE,
@@ -355,6 +356,9 @@ object HermesController {
             Act.YOGA -> arm(HermesMac.Shortcut.YOGA_TV)
             Act.NEST -> arm(HermesMac.Shortcut.NEST_HUB)
             Act.NUMBER_ROW -> return ThothNumberRow.toast(ThothNumberRowGlue.toggle(view.context, backToLetters = false))
+            Act.IDEA -> { dismiss(); openIdea(ime, conn); return null }
+            Act.IDEA_FIELD -> confirmRow(ime, conn, "Save as idea", "Saves your selected text (else the whole field) as an idea in your private queue. Works offline. Tap Save as idea to confirm.") {
+                saveFieldIdea(view, ime, conn) }
         }
         return null
     }
@@ -1422,6 +1426,33 @@ object HermesController {
         val text = textForSend(view, ime, connection)
         if (text.isNullOrBlank()) { setBusy(false, "Nothing to send \u2014 type or select text first"); return }
         netTask(view, "Sending\u2026") { ep, tk -> HermesMac.send(ep, tk, target, text) }
+    }
+
+    // ---------------- Idea System: keyboard doors (write-only; nothing read from the vault) ----------------
+
+    /** Opens the idea box. Only a SELECTION (never the whole field) is carried over, and not at all in blocked fields. */
+    private fun openIdea(ime: LatinIME, connection: RichInputConnection) {
+        val sel = if (isBlocked(ime)) null else try { connection.getSelectedText(0)?.toString()?.takeIf { it.isNotBlank() }?.take(ThothIdea.MAX_CHARS) } catch (_: Exception) { null }
+        try { ime.startActivity(ThothIdeaActivity.intent(ime, ThothIdea.Source.KEYBOARD, sel)) } catch (_: Exception) {}
+    }
+
+    /** Command layer "Save field text as idea": selection, else the whole field; goes to the private queue, then syncs. */
+    private fun saveFieldIdea(view: View, ime: LatinIME, connection: RichInputConnection) {
+        if (isBlocked(ime)) { setBusy(false, blockedMsg(ime)); return }
+        connection.finishComposingText()
+        val sel = connection.getSelectedText(0)?.toString()
+        val text = if (!sel.isNullOrEmpty()) sel else {
+            val cap = ThothIdea.MAX_CHARS + 1
+            (connection.getTextBeforeCursor(cap, 0)?.toString() ?: "") + (connection.getTextAfterCursor(cap, 0)?.toString() ?: "")
+        }
+        val bad = ThothIdea.check(text)
+        if (bad != ThothIdea.Check.OK) { setBusy(false, ThothIdea.saveMessage(if (bad == ThothIdea.Check.TOO_LONG) ThothIdea.SaveState.TOO_LONG else ThothIdea.SaveState.EMPTY)); return }
+        val ctx = view.context.applicationContext
+        setBusy(true, "Saving idea\u2026")
+        Thread {
+            val st = try { ThothIdeas.saveText(ctx, text, ThothIdea.Source.KEYBOARD) } catch (_: Exception) { ThothIdea.SaveState.QUEUED_TEXT }
+            main.post { if (popup == null) { busy = false } else setBusy(false, ThothIdea.saveMessage(st)) }
+        }.start()
     }
 
     private fun sendToMac(view: View, ime: LatinIME, connection: RichInputConnection) {
