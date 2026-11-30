@@ -157,6 +157,16 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
     private PopupKeysPanel mPopupKeysPanel;
     // Thoth hold-menus: true while a hold menu (space / mic) is open and owns this finger
     private boolean mThothHold;
+    // Thoth letter holds: asked by ThothLetterHold when its own hold time is up (all decisions live in that class)
+    private final helium314.keyboard.hermes.ThothLetterHold.Host mThothLetterHost = this::thothLetterAccept;
+    private boolean thothLetterAccept() {
+        final Key k = mCurrentKey;
+        if (k == null || sInGesture || isShowingPopupKeysPanel() || mIsTrackingForActionDisabled || mIsInDraggingFinger || mThothHold)
+            return false;
+        setReleasedKeyGraphics(k, false); // the key preview bubble goes away; the menu is the feedback now
+        mIsDetectingGesture = false;
+        return true;
+    }
 
     // true if this pointer is in the dragging finger mode.
     private boolean mIsInDraggingFinger = false;
@@ -741,7 +751,16 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
             mStartX = x;
             mStartY = y;
             mStartTime = SystemClock.elapsedRealtime();
+            // Thoth letter holds: its own timer + fast-typing guard (does nothing while the master switch is off)
+            helium314.keyboard.hermes.ThothLetterHold.onDown(sDrawingProxy instanceof android.view.View ? (android.view.View) sDrawingProxy : null,
+                    mPointerId, key, x, y, thothLetterCtx(), mThothLetterHost);
         }
+    }
+
+    // Thoth letter holds: only the main alphabet keyboard (no popup panel, no running glide) can open a feature menu
+    private boolean thothLetterCtx() {
+        return !sInGesture && mKeyboard != null && mKeyboard.mId.getElement().isAlphabet()
+                && !mKeyDetector.alwaysAllowsKeySelectionByDraggingFinger() && !mIsInDraggingFinger;
     }
 
     private void startKeySelectionByDraggingFinger(Key key) {
@@ -816,6 +835,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
             helium314.keyboard.hermes.ThothHoldMenu.onKeyMove(x, y);
             return;
         }
+        if (helium314.keyboard.hermes.ThothLetterHold.onMove(mPointerId, x, y)) return; // Thoth letter holds: menu open, it owns the finger
         if (mIsTrackingForActionDisabled) {
             return;
         }
@@ -1081,6 +1101,18 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
 
     private void onUpEventInternal(final int x, final int y, final long eventTime) {
         sTimerProxy.cancelKeyTimersOf(this);
+        if (helium314.keyboard.hermes.ThothLetterHold.onUp(mPointerId, x, y)) {
+            // Thoth letter holds: released ON a menu item (it runs, the letter does not type). Any other release (tap, glide, back on
+            // the key, outside the menu) returns false and falls through to the normal path below, which types the letter.
+            resetKeySelectionByDraggingFinger();
+            mIsDetectingGesture = false;
+            final Key held = mCurrentKey;
+            mCurrentKey = null;
+            mCurrentRepeatingKeyCode = Constants.NOT_A_CODE;
+            setReleasedKeyGraphics(held, true);
+            if (held != null) callListenerOnRelease(held, held.getCode(), false);
+            return;
+        }
         if (mThothHold) { // Thoth hold-menus: the release belongs to the menu (item chosen, quick toggle, or cancel)
             mThothHold = false;
             resetKeySelectionByDraggingFinger();
@@ -1274,6 +1306,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
     private void onCancelEventInternal() {
         sTimerProxy.cancelKeyTimersOf(this);
         if (mThothHold) { mThothHold = false; helium314.keyboard.hermes.ThothHoldMenu.cancel(); }
+        helium314.keyboard.hermes.ThothLetterHold.cancel(); // Thoth letter holds
         setReleasedKeyGraphics(mCurrentKey, true);
         resetKeySelectionByDraggingFinger();
         dismissPopupKeysPanel();
@@ -1319,6 +1352,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         sTimerProxy.cancelLongPressAlphaSymbolKeyTimer();
         if (sInGesture) return;
         if (key == null) return;
+        if (helium314.keyboard.hermes.ThothLetterHold.owns(key, thothLetterCtx())) return; // Thoth letter holds: own timer, no accent popup on mapped letters
         if (!key.isLongPressEnabled()) return;
         // Caveat: Please note that isLongPressEnabled() can be true even if the current key
         // doesn't have its popup keys. (e.g. spacebar, globe key) If we are in the dragging finger

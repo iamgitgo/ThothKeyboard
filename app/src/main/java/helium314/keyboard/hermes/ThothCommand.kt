@@ -155,6 +155,27 @@ object ThothCommand {
 
     fun isActive(raw: String?, letter: Char) = itemsFor(raw, letter).isNotEmpty()
 
+    /** One line of the cheat sheet: a letter and the names of the items on it. */
+    data class CheatRow(val letter: Char, val labels: List<String>)
+
+    /**
+     * The cheat sheet, A to Z, only letters that have items. [query] filters (case-insensitive): a single character matches that
+     * letter, longer text matches any item name or the tile name. Blank = everything.
+     */
+    fun cheatRows(raw: String?, s: CmdState, query: String): List<CheatRow> {
+        val q = query.trim().lowercase()
+        return LETTERS.sorted().mapNotNull { letter ->
+            val items = itemsFor(raw, letter)
+            if (items.isEmpty()) return@mapNotNull null
+            val labels = items.map { labelFor(it, s).substringBefore(":") }
+            val hit = q.isEmpty() ||
+                (q.length == 1 && letter.lowercaseChar() == q[0]) ||
+                (q.length > 1 && (labels.any { it.lowercase().contains(q) } || tileLabel(raw, letter).lowercase().contains(q) ||
+                    items.any { it.hint.lowercase().contains(q) }))
+            if (hit) CheatRow(letter, labels) else null
+        }
+    }
+
     fun isChanged(raw: String?, letter: Char) = parse(raw).containsKey(letter.uppercaseChar())
 
     /** Tile label: the default name while the tile still holds its default items, else the first item's short name. */

@@ -110,6 +110,22 @@ object HermesSettings {
     fun commandHints(c: Context): Boolean = prefs(c).getBoolean("command_hints", true)
     fun setCommandHints(c: Context, on: Boolean) = prefs(c).edit { putBoolean("command_hints", on) }
 
+    /** Letter holds (hold ANY mapped letter, slide to an item). Master switch is OFF on the first build; Panic off sets it back to off. */
+    fun letterSettings(c: Context): ThothLetterLogic.Settings = ThothLetterLogic.Settings(
+        master = prefs(c).getBoolean("letter_on", false),
+        holdMs = ThothLetterLogic.clampHold(prefs(c).getInt("letter_hold_ms", ThothLetterLogic.HOLD_DEFAULT)),
+        guardMs = ThothLetterLogic.clampGuard(prefs(c).getInt("letter_guard_ms", ThothLetterLogic.GUARD_DEFAULT)),
+        offLetters = ThothLetterLogic.parseOff(prefs(c).getString("letter_off", "")),
+        accentsInSpanish = prefs(c).getBoolean("letter_accents_es", true),
+    )
+    fun setLetterOn(c: Context, on: Boolean) = prefs(c).edit { putBoolean("letter_on", on) }
+    fun setLetterHoldMs(c: Context, ms: Int) = prefs(c).edit { putInt("letter_hold_ms", ThothLetterLogic.clampHold(ms)) }
+    fun setLetterGuardMs(c: Context, ms: Int) = prefs(c).edit { putInt("letter_guard_ms", ThothLetterLogic.clampGuard(ms)) }
+    fun setLetterOff(c: Context, off: Set<Char>) = prefs(c).edit { putString("letter_off", ThothLetterLogic.serializeOff(off)) }
+    fun setLetterAccents(c: Context, on: Boolean) = prefs(c).edit { putBoolean("letter_accents_es", on) }
+    /** Raw per-app Spanish list (package names only); the letter glue compares it by reference so a keystroke costs nothing. */
+    fun spanishAppsRaw(c: Context): String? = prefs(c).getString("spanish_apps", null)
+
     /** Thoth E: show a pinyin line under the Chinese preview (off by default; costs one more call). */
     fun showPinyin(c: Context) = prefs(c).getBoolean("show_pinyin", false)
     fun setShowPinyin(c: Context, on: Boolean) = prefs(c).edit { putBoolean("show_pinyin", on) }

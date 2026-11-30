@@ -786,6 +786,7 @@ public class LatinIME extends InputMethodService implements
         helium314.keyboard.hermes.HermesController.INSTANCE.onFieldChanged();
         helium314.keyboard.hermes.HermesController.INSTANCE.bind(this, mInputLogic.mConnection); // hold-menus: space / mic holds act through this
         helium314.keyboard.hermes.ThothHoldMenu.INSTANCE.refreshSwitches(this);
+        helium314.keyboard.hermes.ThothLetterHold.refresh(this); // Thoth letter holds: settings, map, field gate (master switch off = no effect)
         helium314.keyboard.hermes.SeedDictionary.INSTANCE.importOnce(this);
         helium314.keyboard.hermes.MyWords.INSTANCE.init(this);
         helium314.keyboard.hermes.ThothLang.INSTANCE.init(this);

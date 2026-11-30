@@ -215,6 +215,9 @@ object HermesController {
     /** Password / e-mail field, banking-payment app, or no field at all: no hold menu opens. */
     fun holdFieldBlocked(): Boolean { val ime = lastIme?.get() ?: return true; return isBlocked(ime) }
 
+    /** Package of the field being typed in (name only), for the letter holds' Spanish-accents rule. */
+    fun currentPackage(): String? = try { lastIme?.get()?.currentInputEditorInfo?.packageName } catch (_: Exception) { null }
+
     fun holdLabelState(): ThothHold.LabelState {
         val ime = lastIme?.get(); val ctx = anchor?.get()?.context ?: ime ?: return ThothHold.LabelState()
         val pkg = ime?.currentInputEditorInfo?.packageName

@@ -1,0 +1,54 @@
+# HeliBoard core files edited by Thoth
+
+HeliBoard is **frozen** as the base (Amit, 11-29): no routine upstream merges. Only security fixes, Android-compat fixes and the
+future open glide library are taken, each tested in a scratch copy first. The read-only remote `upstream`
+(HeliBorg/HeliBoard) exists for looking, never for `git merge`. Base commit: `1063863` (Thoth is ~28 commits ahead).
+
+Rule for new work: put logic in `app/src/main/java/helium314/keyboard/hermes/` and keep a core hook to a few lines that call into
+one Thoth class. Every core file touched has one line here. Everything below `hermes/` is Thoth-only code and not listed.
+
+## Core files (one line each: why)
+
+| File | Why |
+|---|---|
+| `keyboard/Key.java` | Bottom mic key (`HERMES_MIC`) gets the long-press flag so its hold menu can open. |
+| `keyboard/KeyboardActionListenerImpl.kt` | Routes the Thoth key codes (AI, mic, Tools, Snippets, Send, overflow, slot) to HermesController / ThothVoice. |
+| `keyboard/KeyboardSwitcher.kt` | Keeps emoji/clipboard panels clear of the nav bar; tells Thoth when the ?123 page opens (stamp chip row). |
+| `keyboard/KeyboardTheme.kt` | Gboard-style dark/light palettes. |
+| `keyboard/KeyboardView.java` | Draws the red active mic key and the optional hold hint dot. |
+| `keyboard/MainKeyboardView.java` | Mic key redraw hook; always shows English/Hinglish on the space bar. |
+| `keyboard/PointerTracker.java` | Space-bar hold menu hooks, space-slide dead zone, mic hold time, and the **letter holds** hooks (below). |
+| `keyboard/clipboard/ClipboardHistoryView.kt` | ABC back button at the top-left of the clipboard header. |
+| `keyboard/emoji/EmojiPalettesView.java` | Nav-bar guard so the ABC key is not under Samsung's switcher icon. |
+| `keyboard/internal/KeyboardIconsSet.kt` | Thoth key icons. |
+| `keyboard/internal/keyboard_parser/floris/KeyCode.kt` | New `HERMES_*` key codes. |
+| `latin/App.kt` | One-time Gboard-style toolbar defaults migration. |
+| `latin/ClipboardHistoryManager.kt` | Sensitive-clip auto-clear (60 s) and sweep before the list shows. |
+| `latin/InputAttributes.java` | Exposes the EditorInfo (hint, label, package; never content) for the privacy gate. |
+| `latin/LatinIME.java` | Per-field init (HermesController.bind, hold switches, **letter holds refresh**, My Words, language, typing), back key, ?123 page callback. |
+| `latin/database/ClipboardDao.kt` | Removes one unpinned clip (auto-clear). |
+| `latin/inputlogic/InputLogic.java` | Shortcut expansion and smart-date hooks at the separator. |
+| `latin/settings/Defaults.kt` | Thoth defaults (toolbar mode, key style, bottom row). |
+| `latin/spellcheck/AndroidSpellCheckerService.java` | My Words: own words are never underlined. |
+| `latin/suggestions/Suggest.kt` | My Words re-ranks glide candidates. |
+| `latin/suggestions/SuggestionStripView.kt` | Two-row icon strip, AI pill, mic dim. |
+| `latin/utils/ToolbarUtils.kt` | Pinned toolbar defaults. |
+| Resources / manifest / assets | Layout (`functional_keys.json`), drawables, strings, activities, Hinglish word lists. |
+
+## Letter holds hook (this change): `PointerTracker.java` only
+
+All logic lives in `hermes/ThothLetterLogic.kt` (pure, tested), `hermes/ThothLetterHold.kt` (the one class that talks to the
+tracker: own timers, cue, popup) and `hermes/ThothLetterActivity.kt` (settings). The tracker has these lines and nothing else:
+
+1. `mThothLetterHost` + `thothLetterAccept()`: asked when the hold time is up; says no if a glide, popup panel or other key is active.
+2. `thothLetterCtx()`: true only on the main alphabet keyboard (no popup panel, no running glide).
+3. `onDownEventInternal`: `ThothLetterHold.onDown(...)` after the key is pressed (every key, so the fast-typing guard sees them all).
+4. `onMoveEvent`: `if (ThothLetterHold.onMove(...)) return;` while the menu is open the menu owns the finger and the original key stays current.
+5. `onUpEventInternal`: `ThothLetterHold.onUp(...)`; true = an item ran (clean release, no letter). False = the normal path types the letter.
+6. `onCancelEventInternal`: `ThothLetterHold.cancel()`.
+7. `startLongPressTimer`: `if (ThothLetterHold.owns(...)) return;` HeliBoard's own long-press (accent popup) does not start on a letter that belongs to the feature menu.
+
+Other edits for this change: `LatinIME.java` (one line: `ThothLetterHold.refresh(this)`), `AndroidManifest.xml` (one activity).
+With the master switch off (default on the first build) `owns()` is false and `onDown/onMove/onUp` return at once: HeliBoard behaves as before.
+
+To remove the feature: delete those seven tracker lines + the LatinIME line; nothing else depends on them.

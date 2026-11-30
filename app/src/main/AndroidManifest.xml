@@ -97,6 +97,12 @@ SPDX-License-Identifier: Apache-2.0 AND GPL-3.0-only
                 android:excludeFromRecents="true"
                 android:exported="false" />
 
+        <!-- Letter holds 11-29: Settings > Letter holds (master switch, hold time, per-letter switches, Panic off) -->
+        <activity android:name="helium314.keyboard.hermes.ThothLetterActivity"
+                android:label="Letter holds"
+                android:theme="@android:style/Theme.DeviceDefault.DayNight"
+                android:exported="false" />
+
         <!-- Thoth S: selection-menu entry "Translate with Thoth" in other apps. Read-only (no result is returned), shows a bottom sheet. -->
         <activity android:name="helium314.keyboard.hermes.ThothTranslateActivity"
                 android:label="Translate with Thoth"
