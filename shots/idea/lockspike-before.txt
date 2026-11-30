@@ -1,0 +1,4 @@
+BEFORE lock-screen spike Mon Nov 30 02:04:23 CST 2026
+system lock_application_shortcut = {"leftShortcut":{"component":"com.samsung.android.dialer/com.samsung.android.dialer.DialtactsActivity","enable":true},"rightShortcut":{"component":"com.sec.android.app.camera/com.sec.android.app.camera.Camera","enable":true},"version":"1.0"}
+system lockscreen_show_shortcut = 1
+secure lockscreen.disabled = 0
