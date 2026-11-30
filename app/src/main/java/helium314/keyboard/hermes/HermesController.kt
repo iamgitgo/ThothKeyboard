@@ -187,6 +187,8 @@ object HermesController {
         armed = null
         profile = AppProfile.forPackage(ime.currentInputEditorInfo?.packageName)
         if (isBlocked(ime)) { statusText = blockedMsg(ime); showPopup(view, ime, connection, false); return }
+        // locked-device guard: re-checked on EVERY panel open; only the ?123 chip row and the idea confirm row stay available
+        if (start != Page.SYMBOLS && start != Page.CONFIRM && ThothLockGuard.locked(ime)) { statusText = ThothLockGuard.MESSAGE; showPopup(view, ime, connection, false); return }
         if (ThothPrivacy.isOffline() && (start == Page.MAIN || start == Page.SEND)) { // kill switch: AI + Send rows are network only
             statusText = ThothPrivacy.OFFLINE_MESSAGE; showPopup(view, ime, connection, false); return
         }
@@ -237,6 +239,7 @@ object HermesController {
         val conn = lastConn?.get() ?: return "Keyboard is not ready"
         val view = anchor?.get() ?: return "Keyboard is not ready"
         val pkg = pkgOf(ime)
+        ThothLockGuard.refuseHold(ThothLockGuard.locked(ime), id)?.let { return it } // locked-device guard
         when (id) {
             ThothHold.LANG_EN -> ThothLang.set(ThothHinglish.Mode.ENGLISH)
             ThothHold.LANG_HI -> ThothLang.set(ThothHinglish.Mode.HINGLISH)
@@ -300,6 +303,7 @@ object HermesController {
         val ime = lastIme?.get() ?: return "Keyboard is not ready"
         val conn = lastConn?.get() ?: return "Keyboard is not ready"
         val view = anchor?.get() ?: return "Keyboard is not ready"
+        ThothLockGuard.refuseAct(ThothLockGuard.locked(ime), item.act)?.let { return it } // locked-device guard: re-checked on every item run
         if (item.network && ThothPrivacy.isOffline()) return ThothPrivacy.OFFLINE_MESSAGE
         if (item.act != Act.KILL && item.act != Act.NUMBER_ROW && item.act != Act.IDEA && isBlocked(ime)) return blockedMsg(ime) // number row = layout setting, allowed everywhere
         fun withRow(start: Page, block: () -> Unit) { openFresh(ime, conn, start); if (popup != null && !isBlocked(ime)) block() }
@@ -443,6 +447,7 @@ object HermesController {
     /** Runs a normal keyboard code (Settings, Clipboard) from a chip, after closing our row. */
     private fun sendCode(ime: LatinIME, code: Int) {
         dismiss()
+        if (ThothLockGuard.locked(ime)) return // the clipboard panel reads stored clips: never while locked
         ime.onCodeInput(code, helium314.keyboard.latin.common.Constants.SUGGESTION_STRIP_COORDINATE,
             helium314.keyboard.latin.common.Constants.SUGGESTION_STRIP_COORDINATE, false)
     }

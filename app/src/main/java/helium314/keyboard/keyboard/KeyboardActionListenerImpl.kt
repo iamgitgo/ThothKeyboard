@@ -146,6 +146,9 @@ class KeyboardActionListenerImpl(private val latinIME: LatinIME, private val inp
         }
         if (Settings.getValues().mIsLocked && KeyCode.isIsBlockedWhenLocked(primaryCode))
             return
+        // Thoth locked-device guard: HeliBoard's flag is isDeviceLocked only, read once per settings load; ask again on every key
+        if (KeyCode.isIsBlockedWhenLocked(primaryCode) && helium314.keyboard.hermes.ThothLockGuard.locked(latinIME))
+            return
         val mkv = keyboardSwitcher.mainKeyboardView
 
         // checking if the character is a combining accent

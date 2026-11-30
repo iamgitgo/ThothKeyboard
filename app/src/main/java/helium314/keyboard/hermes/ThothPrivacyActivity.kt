@@ -73,6 +73,9 @@ class ThothPrivacyActivity : Activity() {
         ThothPrivacy.rows(HermesSettings.endpoint(this)).forEach { row ->
             rowsBox.addView(TextView(this).apply { text = row.text; textSize = 16f; setPadding(0, 12, 0, 12) })
         }
+        // Idea queue: count only, never any text. Shown only when something is waiting WITHOUT Keystore encryption.
+        val unsealed = try { ThothIdeas.counts(this).unsealed } catch (_: Exception) { 0 }
+        if (unsealed > 0) rowsBox.addView(TextView(this).apply { text = ThothIdea.unsealedPrivacyLine(unsealed); textSize = 16f; setPadding(0, 12, 0, 12); tag = "privacy_unsealed" })
         refreshMask()
         refreshBlock()
     }

@@ -1,5 +1,8 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="96dp" android:height="96dp" android:viewportWidth="96" android:viewportHeight="96">
-    <path android:fillColor="#F5B400" android:pathData="M48,48m-44,0a44,44 0,1 1,88 0a44,44 0,1 1,-88 0"/>
-    <path android:fillColor="#FFFFFF" android:pathData="M36,70c0,2.2 1.8,4 4,4h16c2.2,0 4,-1.8 4,-4v-4H36v4zM48,20C32.6,20 20,32.6 20,48c0,9.5 4.8,17.9 12,22.9V68c0,2.2 1.8,4 4,4h24c2.2,0 4,-1.8 4,-4v-5.1c7.2,-5.1 12,-13.4 12,-22.9C76,32.6 63.4,20 48,20z" android:translateX="0" android:translateY="0"/>
+    <!-- yellow disc + white bulb scaled into the safe zone (launchers and the lock-screen picker crop to a circle) -->
+    <path android:fillColor="#F5B400" android:pathData="M48,48m-48,0a48,48 0,1 1,96 0a48,48 0,1 1,-96 0"/>
+    <group android:pivotX="48" android:pivotY="48" android:scaleX="0.5" android:scaleY="0.5">
+        <path android:fillColor="#FFFFFF" android:pathData="M36,70c0,2.2 1.8,4 4,4h16c2.2,0 4,-1.8 4,-4v-4H36v4zM48,20C32.6,20 20,32.6 20,48c0,9.5 4.8,17.9 12,22.9V68c0,2.2 1.8,4 4,4h24c2.2,0 4,-1.8 4,-4v-5.1c7.2,-5.1 12,-13.4 12,-22.9C76,32.6 63.4,20 48,20z"/>
+    </group>
 </vector>

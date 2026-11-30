@@ -74,14 +74,8 @@ class ThothIdeaActivity : Activity() {
         else @Suppress("DEPRECATION") window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
 
-        val km = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
         val incoming = incomingText(intent)
-        source = when {
-            intent?.action == Intent.ACTION_SEND -> ThothIdea.Source.SHARE
-            intent?.getStringExtra(EXTRA_SOURCE) != null -> ThothIdea.Source.entries.firstOrNull { it.wire == intent.getStringExtra(EXTRA_SOURCE) } ?: ThothIdea.Source.APP
-            km?.isKeyguardLocked == true -> ThothIdea.Source.LOCK
-            else -> ThothIdea.Source.APP
-        }
+        source = sourceFor(intent)
         buildUi()
         val start = incoming ?: savedInstanceState?.getString(KEY_TEXT) ?: ThothIdeas.draftLoad(this)
         if (!start.isNullOrEmpty()) { box.setText(start); box.setSelection(box.text.length) }
@@ -91,11 +85,28 @@ class ThothIdeaActivity : Activity() {
         box.requestFocus()
     }
 
+    /** Where this capture came from: share sheet, keyboard door, lock screen (keyguard showing) or the app itself. */
+    private fun sourceFor(i: Intent?): ThothIdea.Source {
+        val km = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+        val extra = i?.getStringExtra(EXTRA_SOURCE)
+        return when {
+            i?.action == Intent.ACTION_SEND -> ThothIdea.Source.SHARE
+            extra != null -> ThothIdea.Source.entries.firstOrNull { it.wire == extra } ?: ThothIdea.Source.APP
+            km?.isKeyguardLocked == true -> ThothIdea.Source.LOCK
+            else -> ThothIdea.Source.APP
+        }
+    }
+
+    // singleTask: a share or keyboard door while the box is already open arrives here, not in onCreate
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
         setIntent(intent)
+        source = sourceFor(intent)
         incomingText(intent)?.let { t -> val cur = box.text.toString(); box.setText(if (cur.isBlank()) t else cur.trimEnd() + "\n" + t); box.setSelection(box.text.length) }
+        refreshPending()
     }
+
+    override fun onResume() { super.onResume(); if (::pending.isInitialized) refreshPending() }
 
     override fun onSaveInstanceState(outState: Bundle) { super.onSaveInstanceState(outState); outState.putString(KEY_TEXT, box.text.toString()) }
 
@@ -112,15 +123,17 @@ class ThothIdeaActivity : Activity() {
         val dark = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
         val fg = if (dark) Color.WHITE else Color.parseColor("#1B1B1F")
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; val p = dp(16); setPadding(p, thothTopInset() + dp(8), p, p) }
-        col.addView(TextView(this).apply { text = "New idea"; textSize = 26f; setTextColor(fg) })
         col.addView(TextView(this).apply {
             text = "Saved privately on this phone first, then sent to your Mac. Nothing is read back."
             textSize = 13f; setTextColor(if (dark) 0xFFB0B0B8.toInt() else 0xFF55555C.toInt()); setPadding(0, dp(2), 0, dp(10))
         })
+        // status line sits ABOVE the box so it stays visible with the keyboard up
+        status = TextView(this).apply { textSize = 17f; setTextColor(fg); setPadding(0, 0, 0, dp(6)); minLines = 1; tag = "idea_status" }
+        col.addView(status)
         box = EditText(this).apply {
             hint = "Type your idea, or tap the mic"
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-            minLines = 5; maxLines = 12; gravity = Gravity.TOP or Gravity.START; textSize = 18f
+            minLines = 4; maxLines = 8; gravity = Gravity.TOP or Gravity.START; textSize = 18f
             setHorizontallyScrolling(false)
             tag = "idea_box"
         }
@@ -139,8 +152,6 @@ class ThothIdeaActivity : Activity() {
         micRow.addView(mic, LinearLayout.LayoutParams(0, dp(64), 2.1f))
         col.addView(micRow)
 
-        status = TextView(this).apply { textSize = 17f; setTextColor(fg); setPadding(0, dp(6), 0, dp(6)); minLines = 2; tag = "idea_status" }
-        col.addView(status)
         save = Button(this).apply {
             text = "Save idea"; isAllCaps = false; textSize = 22f; tag = "idea_save"
             setTextColor(Color.WHITE)
@@ -179,7 +190,8 @@ class ThothIdeaActivity : Activity() {
 
     private fun refreshPending() {
         val line = try { ThothIdea.pendingLine(ThothIdeas.counts(this)) } catch (_: Exception) { null }
-        pending.text = if (line == null) "" else "$line \u00B7 tap to sync now"
+        val warn = try { ThothIdea.unsealedWarning(ThothIdeas.counts(this)) } catch (_: Exception) { null }
+        pending.text = (if (line == null) "" else "$line \u00B7 tap to sync now") + (if (warn != null) (if (line == null) "" else "\n") + warn else "")
     }
 
     private fun syncNowFromUi() {
@@ -219,14 +231,16 @@ class ThothIdeaActivity : Activity() {
     }
 
     private fun afterSave(st: ThothIdea.SaveState) {
-        say(ThothIdea.saveMessage(st))
+        val warn = if (st == ThothIdea.SaveState.EMPTY || st == ThothIdea.SaveState.TOO_LONG) null
+                   else try { ThothIdea.unsealedWarning(ThothIdeas.counts(this)) } catch (_: Exception) { null }
+        say(ThothIdea.saveMessage(st) + if (warn != null) "\n$warn" else "")
         refreshPending()
         if (st == ThothIdea.SaveState.EMPTY || st == ThothIdea.SaveState.TOO_LONG) return
         box.setText(""); ThothIdeas.draftClear(this) // the idea is safe in the private queue now
-        status.setTextColor(0xFF2E7D32.toInt())
+        status.setTextColor(if (warn != null) 0xFFB26A00.toInt() else 0xFF2E7D32.toInt())
         finishing = true
         hideKeyboard()
-        ui.postDelayed({ if (!isFinishing) finish() }, 1600)
+        ui.postDelayed({ if (!isFinishing) finish() }, if (warn != null) 4500L else 1600L) // a warning stays readable longer
     }
 
     private fun hideKeyboard() { (getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)?.hideSoftInputFromWindow(box.windowToken, 0) }

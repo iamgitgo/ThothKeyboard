@@ -65,3 +65,13 @@ the Command layer N tile (`ThothCommand` item `number_row`). No new core files; 
 3. `onMoveEvent`: a move beyond the Thoth slop clears the flag (a slide to a symbol key stays 100% stock).
 4. `startLongPressTimer` + `onLongPressed`: own hold time (1.5x) for ?123 while the flag is set; the existing hold-menu `if` also accepts ?123 when the finger is still.
 HeliBoard's "long press ?123 for numpad" option, when on, wins (our hold does not start). With the Hold actions switch `?123 key (number row)` off, nothing changes.
+
+## Idea capture + locked-device guard (11-30, branch `idea-capture`): three small core spots
+
+New Thoth files only otherwise (`ThothIdea*.kt`, `ThothLockGuard.kt`). Core files touched:
+
+1. `AndroidManifest.xml`: three activities/aliases (`ThothIdeaActivity` with showWhenLocked + share filter, launcher alias `Thoth Idea`, `ThothIdeaSyncService` job service) and `ACCESS_NETWORK_STATE` for the retry job.
+2. `latin/LatinIME.java` `tryShowClipboardSuggestion()`: first line returns false when `ThothLockGuard.locked(this)` (no clipboard suggestion over a lock screen).
+3. `keyboard/KeyboardActionListenerImpl.kt` `onCodeInput`: right after HeliBoard's own `mIsLocked && isIsBlockedWhenLocked` check, the same codes (Settings, Clipboard, Clipboard paste, floating window) are also refused when `ThothLockGuard.locked(latinIME)` is true. HeliBoard's flag is `isDeviceLocked` read once per settings load; ours also checks `isKeyguardLocked` and asks on every key.
+
+Thoth-side guard points (not core): `HermesController.open()` (every panel except the ?123 chip row and the idea confirm row), `commandRun()` (every Command layer item), `holdSelect()` (every hold-menu item), `sendCode()` (clipboard). To remove: delete the two core lines above; the Thoth ones are in `ThothLockGuard` calls.

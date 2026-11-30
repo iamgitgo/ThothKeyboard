@@ -25,7 +25,9 @@ import android.security.keystore.KeyProperties
  * Idea System Phase 1 (B/C): Android glue around [ThothIdea.Queue].
  *
  * - Queue lives in `noBackupFilesDir/ideas` (app-private, never in Google backup), every file sealed with an
- *   Android Keystore AES-GCM key (falls back to plain bytes only if the Keystore refuses, flagged by a leading byte).
+ *   Android Keystore AES-GCM key. If the Keystore refuses, the idea is STILL kept (never lost) but marked "unsealed":
+ *   the capture screen warns "saved on the phone without encryption", the privacy panel counts them (count only), and the
+ *   next rewrite of the item seals it again when the Keystore works.
  * - The ONLY network call is `POST /v1/idea` (+ `/v1/stt` for queued voice), both behind [ThothPrivacy.begin] so they show in
  *   the privacy panel (row "Ideas": Mac host only) and obey the kill switch. With the switch on the idea is still saved
  *   locally and sent later. WRITE-ONLY: no route that reads the vault exists, and nothing is ever logged.
@@ -69,17 +71,17 @@ object ThothIdeas {
             }.generateKey()
         } catch (_: Exception) { null }
 
-        override fun seal(plain: ByteArray): ByteArray {
-            val k = key() ?: return byteArrayOf(0) + plain
+        /** null = the Keystore refused: the QUEUE then stores the item with its own visible "unsealed" marker and flags it (count + warning). Never silent. */
+        override fun seal(plain: ByteArray): ByteArray? {
+            val k = key() ?: return null
             return try {
                 val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, k) }
                 byteArrayOf(1) + c.iv + c.doFinal(plain)
-            } catch (_: Exception) { byteArrayOf(0) + plain }
+            } catch (_: Exception) { null }
         }
 
         override fun open(sealed: ByteArray): ByteArray? {
-            if (sealed.isEmpty()) return null
-            if (sealed[0] == 0.toByte()) return sealed.copyOfRange(1, sealed.size)
+            if (sealed.isEmpty() || sealed[0] != 1.toByte()) return null
             val k = key() ?: return null
             return try {
                 val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.DECRYPT_MODE, k, GCMParameterSpec(128, sealed, 1, 12)) }
@@ -117,15 +119,24 @@ object ThothIdeas {
         } finally { priv.end(); conn.disconnect() }
     }
 
-    private fun transcribe(endpoint: String, token: String, pcm: ByteArray): ThothIdea.Tr {
-        val r = ThothStt.transcribe(endpoint, token, ThothIdea.pcmToShorts(pcm), ThothStt.Handle(), ThothPrivacy.Feature.IDEAS)
-        return when (r) {
-            is ThothMacDictation.Reply.Text -> ThothIdea.Tr.Text(r.text)
-            ThothMacDictation.Reply.Offline -> ThothIdea.Tr.Offline
-            ThothMacDictation.Reply.BadToken -> ThothIdea.Tr.BadToken
-            ThothMacDictation.Reply.Unreachable -> ThothIdea.Tr.Retry
-            is ThothMacDictation.Reply.Failed -> if (r.message.contains("Set endpoint")) ThothIdea.Tr.BadToken else ThothIdea.Tr.Retry
+    /** One slice (<= 12 s) per Mac call, in order; all-or-nothing: any slice that fails means "try the whole recording again later". */
+    internal fun transcribe(endpoint: String, token: String, pcm: ByteArray, one: (ShortArray) -> ThothMacDictation.Reply = { s ->
+        ThothStt.transcribe(endpoint, token, s, ThothStt.Handle(), ThothPrivacy.Feature.IDEAS) }): ThothIdea.Tr {
+        val parts = ArrayList<String>()
+        for (slice in ThothIdea.splitPcm(pcm)) {
+            when (val r = one(ThothIdea.pcmToShorts(slice))) {
+                is ThothMacDictation.Reply.Text -> if (r.text.isNotBlank()) parts.add(r.text.trim())
+                ThothMacDictation.Reply.Offline -> return ThothIdea.Tr.Offline
+                ThothMacDictation.Reply.BadToken -> return ThothIdea.Tr.BadToken
+                ThothMacDictation.Reply.Unreachable -> return ThothIdea.Tr.Retry
+                is ThothMacDictation.Reply.Failed -> return when {
+                    r.message.contains("Set endpoint") -> ThothIdea.Tr.BadToken
+                    r.message.contains("rejected") -> ThothIdea.Tr.Rejected   // 400/413: the Mac will never take this audio, so do not retry forever
+                    else -> ThothIdea.Tr.Retry
+                }
+            }
         }
+        return ThothIdea.Tr.Text(parts.joinToString(" "))
     }
 
     // ---------------------------------------------------------------- public API (call OFF the main thread unless noted)
@@ -158,7 +169,8 @@ object ThothIdeas {
         if (queue(ctx).get(id) == null) ThothIdea.SaveState.SYNCED else if (voice) ThothIdea.SaveState.QUEUED_VOICE else ThothIdea.SaveState.QUEUED_TEXT
 
     /** One drain pass (single at a time). Blocking. Schedules the retry job when something is left. */
-    fun syncNow(c: Context, force: Boolean = false): ThothIdea.Drain? {
+    /** [fromJob]: the retry job calls this and re-arms itself through jobFinished(needsReschedule), never by scheduling its own id. */
+    fun syncNow(c: Context, force: Boolean = false, fromJob: Boolean = false): ThothIdea.Drain? {
         val ctx = c.applicationContext
         ThothPrivacy.attach(ctx)
         if (!drainLock.tryLock()) return null // another pass is running; it re-scans the queue before it ends
@@ -166,6 +178,7 @@ object ThothIdeas {
             val ep = HermesSettings.endpoint(ctx)
             val tk = HermesSettings.token(ctx).orEmpty()
             val r = queue(ctx).drain({ System.currentTimeMillis() }, { id, text, src -> sendIdea(ep, tk, id, text, src) }, { pcm -> transcribe(ep, tk, pcm) }, force)
+            if (fromJob) return r
             if (r.left > 0) scheduleJob(ctx, maxOf(r.nextDelayMs ?: 0L, if (r.stop == ThothIdea.Stop.NONE) 0L else 30_000L))
             else cancelJob(ctx)
             return r
@@ -187,7 +200,9 @@ object ThothIdeas {
     fun draftSave(c: Context, text: String) {
         try {
             if (text.isBlank()) { draftFile(c).delete(); return }
-            draftFile(c).writeBytes(KeystoreCrypto.seal(text.take(ThothIdea.MAX_CHARS).toByteArray(Charsets.UTF_8)))
+            // a draft is only a convenience: if the Keystore refuses, no draft is written at all (never plain text on disk)
+            val sealed = KeystoreCrypto.seal(text.take(ThothIdea.MAX_CHARS).toByteArray(Charsets.UTF_8)) ?: run { draftFile(c).delete(); return }
+            draftFile(c).writeBytes(sealed)
         } catch (_: Exception) {}
     }
 
@@ -204,8 +219,9 @@ object ThothIdeas {
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
                 .setMinimumLatency(minLatencyMs.coerceAtLeast(1_000L))
                 .setOverrideDeadline(3_600_000L + minLatencyMs)
+                .setBackoffCriteria(30_000L, JobInfo.BACKOFF_POLICY_EXPONENTIAL)
                 .setPersisted(true).build()
-            js.schedule(info)
+            js.schedule(info) // needs ACCESS_NETWORK_STATE in the manifest (a job with a network constraint throws SecurityException without it)
         } catch (_: Exception) { /* capture never depends on the job; the next open of the app retries */ }
     }
 
@@ -217,7 +233,10 @@ object ThothIdeas {
 /** Background retry: sends whatever is waiting, then re-schedules itself while something is left. */
 class ThothIdeaSyncService : JobService() {
     override fun onStartJob(params: JobParameters?): Boolean {
-        Thread { try { ThothIdeas.syncNow(applicationContext) } finally { jobFinished(params, false) } }.start()
+        Thread {
+            var again = true // anything left (or another pass busy) = ask Android to run this job again with its exponential back-off
+            try { val r = ThothIdeas.syncNow(applicationContext, fromJob = true); again = r == null || r.left > 0 } finally { jobFinished(params, again) }
+        }.start()
         return true
     }
     override fun onStopJob(params: JobParameters?): Boolean = true

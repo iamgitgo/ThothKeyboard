@@ -64,6 +64,38 @@ object ThothIdea {
         return out
     }
 
+    /** The Mac's speech route refuses a body over 15 s: a long recording goes in slices of at most [maxSeconds]. */
+    const val SLICE_SECONDS = 12
+
+    /**
+     * Cuts raw PCM16 into slices of at most [maxSeconds]; each cut sits at the quietest 100 ms block in the last 2 s before the
+     * limit so a word is rarely split. Pure.
+     */
+    fun splitPcm(pcm: ByteArray, maxSeconds: Int = SLICE_SECONDS): List<ByteArray> {
+        val max = maxSeconds * ThothStt.SAMPLE_RATE * 2
+        if (pcm.size <= max) return listOf(pcm)
+        val block = ThothStt.SAMPLE_RATE / 10 * 2   // 100 ms in bytes
+        val look = 2 * ThothStt.SAMPLE_RATE * 2     // search window: last 2 s
+        val out = ArrayList<ByteArray>()
+        var start = 0
+        while (pcm.size - start > max) {
+            val end = start + max
+            var cut = end
+            var best = Long.MAX_VALUE
+            var p = end - block
+            while (p >= end - look && p > start + block) {
+                var e = 0L
+                var i = p
+                while (i < p + block) { e += Math.abs(((pcm[i].toInt() and 0xFF) or (pcm[i + 1].toInt() shl 8)).toShort().toInt()); i += 2 }
+                if (e < best) { best = e; cut = p + block / 2 - (p + block / 2) % 2 }
+                p -= block
+            }
+            out.add(pcm.copyOfRange(start, cut)); start = cut
+        }
+        out.add(pcm.copyOfRange(start, pcm.size))
+        return out
+    }
+
     fun pcmToShorts(b: ByteArray): ShortArray = ShortArray(b.size / 2) { i -> ((b[2 * i].toInt() and 0xFF) or (b[2 * i + 1].toInt() shl 8)).toShort() }
     fun shortsToPcm(s: ShortArray): ByteArray {
         val out = ByteArray(s.size * 2)
@@ -98,9 +130,12 @@ object ThothIdea {
         val id: String, val kind: Kind, val source: Source, val created: Long,
         val attempts: Int = 0, val nextAt: Long = 0L, val stuck: Boolean = false,
         val text: String? = null, val pcm: ByteArray? = null,
+        /** Read back from the file: true when the Keystore could not seal it (stored behind [PLAIN]). */
+        val unsealed: Boolean = false,
     )
 
-    data class Counts(val text: Int, val voice: Int, val stuck: Int)
+    /** [unsealed] overlaps the other counts (an unsealed text idea is also in [text]). */
+    data class Counts(val text: Int, val voice: Int, val stuck: Int, val unsealed: Int = 0)
 
     /** Plain files (app-private on the phone, a map in tests). */
     interface Storage {
@@ -112,9 +147,18 @@ object ThothIdea {
 
     /** Seals bytes at rest (Android Keystore AES-GCM on the phone). [open] returns null when it cannot be read. */
     interface Crypto {
-        fun seal(plain: ByteArray): ByteArray
+        /** null = the Keystore refused. The queue then keeps the item anyway (never lose an idea) behind [PLAIN] and flags it "unsealed". */
+        fun seal(plain: ByteArray): ByteArray?
         fun open(sealed: ByteArray): ByteArray?
     }
+
+    /** Leading byte of a file the Keystore could not seal. Real sealed files never start with it (Keystore uses 1). */
+    const val PLAIN: Byte = 0
+
+    fun unsealedWarning(c: Counts): String? = if (c.unsealed <= 0) null
+        else "\u26A0 ${c.unsealed} idea${if (c.unsealed == 1) "" else "s"} saved on the phone without encryption (secure storage unavailable)"
+
+    fun unsealedPrivacyLine(n: Int) = "Ideas saved without encryption: $n (count only; the phone's secure storage was unavailable)"
 
     sealed class Send {
         object Ok : Send()
@@ -151,21 +195,27 @@ object ThothIdea {
                 put("attempts", i.attempts); put("nextAt", i.nextAt); put("stuck", i.stuck)
                 if (i.text != null) put("text", i.text)
             }
-            return crypto.seal(o.toString().toByteArray(Charsets.UTF_8))
+            return seal(o.toString().toByteArray(Charsets.UTF_8))
         }
 
+        /** Keystore seal, or (never losing the idea) the bytes behind the visible [PLAIN] marker. The marker is what [Item.unsealed] reads. */
+        private fun seal(plain: ByteArray): ByteArray = crypto.seal(plain) ?: (byteArrayOf(PLAIN) + plain)
+        private fun open(b: ByteArray): ByteArray? = if (b.isNotEmpty() && b[0] == PLAIN) b.copyOfRange(1, b.size) else crypto.open(b)
+
         private fun decode(id: String, bytes: ByteArray): Item? = try {
-            val plain = crypto.open(bytes) ?: return null
+            val plain = open(bytes) ?: return null
             val o = Json.parseToJsonElement(String(plain, Charsets.UTF_8)) as JsonObject
             val kind = Kind.valueOf((o["kind"] as JsonPrimitive).content)
-            val pcm = if (kind == Kind.VOICE) st.read(pName(id))?.let { crypto.open(it) } else null
+            val pcmBytes = if (kind == Kind.VOICE) st.read(pName(id)) else null
+            val pcm = pcmBytes?.let { open(it) }
+            val unsealed = bytes[0] == PLAIN || (pcmBytes != null && pcmBytes.isNotEmpty() && pcmBytes[0] == PLAIN)
             Item(id, kind, Source.valueOf((o["source"] as JsonPrimitive).content), (o["created"] as JsonPrimitive).long,
                 (o["attempts"] as JsonPrimitive).long.toInt(), (o["nextAt"] as JsonPrimitive).long, (o["stuck"] as JsonPrimitive).boolean,
-                (o["text"] as? JsonPrimitive)?.contentOrNull, pcm)
+                (o["text"] as? JsonPrimitive)?.contentOrNull, pcm, unsealed)
         } catch (_: Exception) { null }
 
         private fun persist(i: Item) {
-            if (i.pcm != null) st.write(pName(i.id), crypto.seal(i.pcm))
+            if (i.pcm != null) st.write(pName(i.id), seal(i.pcm))
             st.write(qName(i.id), encode(i))
         }
 
@@ -185,7 +235,7 @@ object ThothIdea {
             st.names().filter { it.endsWith(".q") }.mapNotNull { n -> val id = n.removeSuffix(".q"); st.read(n)?.let { decode(id, it) } }.sortedBy { it.created }
         }
 
-        fun counts(): Counts = items().let { l -> Counts(l.count { it.kind == Kind.TEXT && !it.stuck }, l.count { it.kind == Kind.VOICE && !it.stuck }, l.count { it.stuck }) }
+        fun counts(): Counts = items().let { l -> Counts(l.count { it.kind == Kind.TEXT && !it.stuck }, l.count { it.kind == Kind.VOICE && !it.stuck }, l.count { it.stuck }, l.count { it.unsealed }) }
 
         fun get(id: String): Item? = synchronized(lock) { st.read(qName(id))?.let { decode(id, it) } }
 

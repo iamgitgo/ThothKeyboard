@@ -227,6 +227,38 @@ class ThothIdeaTest {
         assertTrue(st.files.containsKey("${v.id}.pcm"))
     }
 
+    // ---------------------------------------------------------------- long recordings go to the Mac in <= 12 s slices (its cap is 15 s)
+    @Test fun longRecordingIsSlicedUnderTheMacCapAndNothingIsLost() {
+        val sec = ThothStt.SAMPLE_RATE * 2
+        val loud = ByteArray(27 * sec) { (if (it % 2 == 0) 100 else 20).toByte() }
+        // a quiet gap at 11.2-11.4 s: the first cut should land there, not at 12.0 s
+        for (i in (11.2 * sec).toInt() until (11.4 * sec).toInt()) loud[i] = 0
+        val parts = ThothIdea.splitPcm(loud)
+        assertEquals(3, parts.size)
+        assertTrue(parts.all { it.size <= 12 * sec && it.size % 2 == 0 })
+        assertEquals(loud.size, parts.sumOf { it.size })
+        assertTrue(loud.contentEquals(parts.reduce { a, b -> a + b }), "slices rebuild the recording exactly")
+        assertTrue(parts[0].size in (11.1 * sec).toInt()..(11.5 * sec).toInt(), "cut at the quiet block, got ${parts[0].size}")
+        assertEquals(1, ThothIdea.splitPcm(ByteArray(5 * sec)).size)
+        assertTrue(ThothIdea.MAX_RECORD_SECONDS <= 3 * ThothIdea.SLICE_SECONDS)
+        assertTrue(ThothIdea.SLICE_SECONDS < 15, "under the server's 15 s limit")
+    }
+
+    @Test fun sliceResultsAreJoinedAndFailuresMapToTheRightRetryRule() {
+        val pcm = ByteArray(26 * ThothStt.SAMPLE_RATE * 2)
+        var n = 0
+        val ok = ThothIdeas.transcribe("", "", pcm) { ThothMacDictation.Reply.Text("part ${++n}") }
+        assertEquals(ThothIdea.Tr.Text("part 1 part 2 part 3"), ok)
+        assertEquals(ThothIdea.Tr.Retry, ThothIdeas.transcribe("", "", pcm) { ThothMacDictation.Reply.Unreachable })
+        assertEquals(ThothIdea.Tr.Offline, ThothIdeas.transcribe("", "", pcm) { ThothMacDictation.Reply.Offline })
+        assertEquals(ThothIdea.Tr.BadToken, ThothIdeas.transcribe("", "", pcm) { ThothMacDictation.Reply.BadToken })
+        assertEquals(ThothIdea.Tr.Rejected, ThothIdeas.transcribe("", "", pcm) { ThothMacDictation.Reply.Failed("Voice chunk was rejected \u2014 try again") })
+        assertEquals(ThothIdea.Tr.Retry, ThothIdeas.transcribe("", "", pcm) { ThothMacDictation.Reply.Failed("The Mac could not turn that into text") })
+        // second slice fails after the first worked: the whole recording is retried later, nothing half-typed
+        var k = 0
+        assertEquals(ThothIdea.Tr.Retry, ThothIdeas.transcribe("", "", pcm) { if (++k == 1) ThothMacDictation.Reply.Text("one") else ThothMacDictation.Reply.Unreachable })
+    }
+
     @Test fun pcmRoundTrip() {
         val s = shortArrayOf(0, 1, -1, 32767, -32768, 300)
         assertTrue(s.contentEquals(ThothIdea.pcmToShorts(ThothIdea.shortsToPcm(s))))
@@ -327,6 +359,8 @@ class ThothIdeaTest {
         val launch = m.substringAfter("ThothIdeaLaunchAlias").substringBefore("</activity-alias>")
         assertTrue(launch.contains("android.intent.category.LAUNCHER"))
         assertTrue(m.contains("ThothIdeaSyncService") && m.contains("BIND_JOB_SERVICE"))
+        assertTrue(m.contains("android.permission.ACCESS_NETWORK_STATE"), "the retry job has a network constraint: without this permission schedule() throws")
+        assertTrue(m.contains("android.permission.RECEIVE_BOOT_COMPLETED"), "persisted job")
     }
 
     @Test fun keyboardDoors() {
