@@ -126,9 +126,10 @@ SPDX-License-Identifier: Apache-2.0 AND GPL-3.0-only
                 android:taskAffinity=""
                 android:exported="false" />
 
-        <!-- Idea System Phase 1: capture screen. Shows over the lock screen, never asks to unlock, write-only. Own task so it does not drag the settings along. -->
+        <!-- Idea capture v2 (11-30): the OLD capture screen is retired. No icon, shortcut or share filter reaches it; only the hidden
+             Settings switch "Legacy capture screen" (default OFF) shows a button that starts it. Code + sealed offline queue are kept. -->
         <activity android:name="helium314.keyboard.hermes.ThothIdeaActivity"
-                android:label="New idea"
+                android:label="New idea (legacy)"
                 android:theme="@android:style/Theme.DeviceDefault.DayNight"
                 android:showWhenLocked="true"
                 android:taskAffinity="org.thoth.keyboard.idea"
@@ -136,9 +137,18 @@ SPDX-License-Identifier: Apache-2.0 AND GPL-3.0-only
                 android:windowSoftInputMode="stateVisible|adjustResize"
                 android:exported="false" />
 
-        <!-- Share sheet target "Add to Ideas" (text and links from Instagram, Chrome ...). Opens the capture screen with the text filled in. -->
+        <!-- Idea capture v2: invisible trampoline. Opens a NEW note in Obsidian (obsidian://new, MainSync/_New Notes Inbox). No UI at all. -->
+        <activity android:name="helium314.keyboard.hermes.ThothNewIdeaActivity"
+                android:label="New idea"
+                android:theme="@android:style/Theme.NoDisplay"
+                android:excludeFromRecents="true"
+                android:taskAffinity=""
+                android:noHistory="true"
+                android:exported="false" />
+
+        <!-- Share sheet target "Add to Ideas" (text and links from Instagram, Chrome ...): opens the same new idea note with the shared text as content. -->
         <activity-alias android:name="helium314.keyboard.hermes.ThothIdeaShareAlias"
-                android:targetActivity="helium314.keyboard.hermes.ThothIdeaActivity"
+                android:targetActivity="helium314.keyboard.hermes.ThothNewIdeaActivity"
                 android:label="Add to Ideas"
                 android:icon="@drawable/thoth_ic_idea_launcher"
                 android:exported="true">
@@ -149,10 +159,10 @@ SPDX-License-Identifier: Apache-2.0 AND GPL-3.0-only
             </intent-filter>
         </activity-alias>
 
-        <!-- Launcher / lock-screen shortcut entry "Thoth Idea": this is what Samsung's Lock screen > Shortcuts picker lists -->
+        <!-- Launcher / lock-screen shortcut entry "New idea" (alias name kept from Phase 1 so a shortcut Amit already picked keeps pointing at it) -->
         <activity-alias android:name="helium314.keyboard.hermes.ThothIdeaLaunchAlias"
-                android:targetActivity="helium314.keyboard.hermes.ThothIdeaActivity"
-                android:label="Thoth Idea"
+                android:targetActivity="helium314.keyboard.hermes.ThothNewIdeaActivity"
+                android:label="New idea"
                 android:icon="@drawable/thoth_ic_idea_launcher"
                 android:exported="true">
             <intent-filter>

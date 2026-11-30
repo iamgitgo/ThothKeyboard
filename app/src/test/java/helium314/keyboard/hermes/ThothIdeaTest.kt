@@ -354,10 +354,13 @@ class ThothIdeaTest {
         val act = m.substringAfter("hermes.ThothIdeaActivity\"").substringBefore("/>")
         assertTrue(act.contains("android:showWhenLocked=\"true\""))
         assertTrue(act.contains("android:exported=\"false\""))
+        // idea capture v2: the aliases now target the invisible trampoline, never the old screen
         val share = m.substringAfter("ThothIdeaShareAlias").substringBefore("</activity-alias>")
         assertTrue(share.contains("android:label=\"Add to Ideas\"") && share.contains("android.intent.action.SEND") && share.contains("text/plain"))
+        assertTrue(share.contains("hermes.ThothNewIdeaActivity") && !share.contains("hermes.ThothIdeaActivity"))
         val launch = m.substringAfter("ThothIdeaLaunchAlias").substringBefore("</activity-alias>")
         assertTrue(launch.contains("android.intent.category.LAUNCHER"))
+        assertTrue(launch.contains("android:label=\"New idea\"") && launch.contains("hermes.ThothNewIdeaActivity") && !launch.contains("hermes.ThothIdeaActivity"))
         assertTrue(m.contains("ThothIdeaSyncService") && m.contains("BIND_JOB_SERVICE"))
         assertTrue(m.contains("android.permission.ACCESS_NETWORK_STATE"), "the retry job has a network constraint: without this permission schedule() throws")
         assertTrue(m.contains("android.permission.RECEIVE_BOOT_COMPLETED"), "persisted job")

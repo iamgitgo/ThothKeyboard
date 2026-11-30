@@ -38,8 +38,8 @@ class ThothHinglishTest {
 
     // ---- key behaviour: the switch must not collide with other keys ----
     @Test fun switchIsNotAStripKeyAndEmojiStaysUntouched() {
-        // The toggle lives on long-press of the space bar, so the build C strip is exactly as before.
-        assertEquals(listOf("tools", "emoji", "slot", "snippets", "send", "ai", "menu"), ThothLayout.ITEMS.map { it.id })
+        // The toggle lives on long-press of the space bar, so the build C strip is as before plus the permanent Idea icon (idea capture v2).
+        assertEquals(listOf("tools", "emoji", "slot", "snippets", "send", "idea", "ai", "menu"), ThothLayout.ITEMS.map { it.id })
         assertEquals(ThothLayout.ITEMS.size, ThothLayout.ITEMS.map { it.code }.toSet().size)
     }
 

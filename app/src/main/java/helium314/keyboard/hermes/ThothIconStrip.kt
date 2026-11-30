@@ -63,6 +63,11 @@ class ThothIconStrip(context: Context, attrs: android.util.AttributeSet?) : Line
             views[item.id] = v
             addView(v)
         }
+        // Idea capture v2: permanent Idea icon. Tap = new idea note in Obsidian; long press = the field text goes into the note.
+        views["idea"]?.setOnLongClickListener {
+            it.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+            onCode?.invoke(KeyCode.HERMES_IDEA_FIELD); true
+        }
         // hold-menus (11-29): AI, the Clipboard slot and Snippets open a small menu on a hold; a tap is unchanged
         ThothHoldMenu.attachStrip(views["ai"]!!) { HoldKey.AI }
         ThothHoldMenu.attachStrip(views["slot"]!!) { if (slot == ThothLayout.StripSlot.CLIPBOARD) HoldKey.CLIPBOARD else null }
@@ -97,6 +102,7 @@ class ThothIconStrip(context: Context, attrs: android.util.AttributeSet?) : Line
         "snippets" -> helium314.keyboard.latin.R.drawable.thoth_ic_snippets
         "send" -> helium314.keyboard.latin.R.drawable.thoth_ic_send
         "menu" -> helium314.keyboard.latin.R.drawable.thoth_ic_more
+        "idea" -> helium314.keyboard.latin.R.drawable.thoth_ic_idea
         else -> helium314.keyboard.latin.R.drawable.ic_hermes_ai
     }
 
@@ -120,7 +126,7 @@ class ThothIconStrip(context: Context, attrs: android.util.AttributeSet?) : Line
             orientation = HORIZONTAL
             gravity = Gravity.CENTER
             background = pillBg
-            setPadding(dp(12), 0, dp(14), 0)
+            setPadding(dp(10), 0, dp(12), 0)
             addView(ImageView(context).apply {
                 setImageResource(iconRes(item.id)); setColorFilter(onAccent)
                 layoutParams = LayoutParams(dp(16), dp(16)).apply { marginEnd = dp(5) }
@@ -176,6 +182,17 @@ class ThothIconStrip(context: Context, attrs: android.util.AttributeSet?) : Line
 
     // (the dictation mic now lives only in the bottom row; its red active state is drawn by KeyboardView)
 
+    /** Idea capture v2: when the strip is too narrow for every icon, "Send" leaves the strip and appears in the ... menu (see [ThothLayout.visibleItems]). */
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        if (w <= 0) return
+        val keep = ThothLayout.visibleItems(w / resources.displayMetrics.density.toDouble()).map { it.id }.toSet()
+        val hideSend = "send" !in keep
+        ThothLayout.sendInOverflow = hideSend
+        val want = if (hideSend) View.GONE else View.VISIBLE
+        if (views["send"]?.visibility != want) post { views["send"]?.visibility = want }
+    }
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         applySlot(HermesSettings.stripSlot(context))
@@ -185,7 +202,7 @@ class ThothIconStrip(context: Context, attrs: android.util.AttributeSet?) : Line
     }
 
     private companion object {
-        val HOLD_IDS = setOf("ai", "slot", "snippets", "tools")
+        val HOLD_IDS = setOf("ai", "slot", "snippets", "tools", "idea")
         const val OFFLINE_GREY = 0xFF5F6368.toInt()
         const val OFFLINE_TEXT = 0xFFE8EAED.toInt()
     }

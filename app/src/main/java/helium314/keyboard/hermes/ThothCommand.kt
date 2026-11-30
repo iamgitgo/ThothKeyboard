@@ -73,8 +73,8 @@ object ThothCommand {
         CmdItem("yoga", Act.YOGA, "Yoga on LR TV", "Starts yoga on the TV, asks to confirm", network = true, confirm = true),
         CmdItem("nest", Act.NEST, "Nest Hub cast", "Casts to the Nest Hub, asks to confirm", network = true, confirm = true),
         CmdItem("number_row", Act.NUMBER_ROW, "Number row on/off", "Shows or hides the digit row (same setting as ?123 hold)"),
-        CmdItem("idea", Act.IDEA, "New idea", "Opens the idea box (saved even when offline)"),
-        CmdItem("idea_field", Act.IDEA_FIELD, "Save field text as idea", "Saves your selection or field as an idea, asks first", confirm = true),
+        CmdItem("idea", Act.IDEA, "New idea", "Opens a new idea note in Obsidian (works offline, type or dictate there)"),
+        CmdItem("idea_field", Act.IDEA_FIELD, "Save field text as idea", "Opens a new idea note in Obsidian with your selection or field text, asks first", confirm = true),
     )
 
     private val BY_ID = CATALOG.associateBy { it.id }

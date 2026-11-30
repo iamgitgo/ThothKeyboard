@@ -36,16 +36,42 @@ object ThothLayout {
     /** One icon in the top strip. [label] is only set for the labelled AI button. */
     data class StripItem(val id: String, val code: Int, val description: String, val label: String? = null)
 
-    /** Order matters: Tools, Emoji, the configurable slot, Snippets, Send, then the labelled AI button, then the ... overflow menu. */
+    /** Order matters: Tools, Emoji, the configurable slot, Snippets, Send, the permanent Idea icon (11-30), the labelled AI button, then the ... overflow menu. */
     val ITEMS = listOf(
         StripItem("tools", KeyCode.HERMES_TOOLS, "Tools"),
         StripItem("emoji", KeyCode.EMOJI, "Emoji"),
         StripItem("slot", KeyCode.HERMES_SLOT, StripSlot.DEFAULT.description),
         StripItem("snippets", KeyCode.HERMES_SNIPPETS, "Snippets"),
         StripItem("send", KeyCode.HERMES_SEND, "Send"),
+        StripItem("idea", KeyCode.HERMES_IDEA, "New idea"),
         StripItem("ai", KeyCode.HERMES_AI, "AI", label = "AI"),
         StripItem("menu", KeyCode.HERMES_MENU, "More"),
     )
+
+    // ---- strip fit (idea capture v2): the strip shares the keyboard width by weight (icon 1, labelled AI pill 1.5) ----
+    const val AI_WEIGHT = 1.5f
+    /** Smallest comfortable touch width of one icon (dp). */
+    const val MIN_ICON_DP = 40.0
+    /** Width the AI pill needs for sparkle + "AI" + padding (dp). */
+    const val AI_PILL_DP = 64.0
+
+    fun weight(item: StripItem) = if (item.label != null) AI_WEIGHT else 1f
+
+    /** True when every item in [items] gets at least the minimum width on a keyboard [widthDp] wide. */
+    fun fits(widthDp: Double, items: List<StripItem> = ITEMS): Boolean {
+        val unit = widthDp / items.sumOf { weight(it).toDouble() }
+        return unit >= MIN_ICON_DP && (items.none { it.label != null } || unit * AI_WEIGHT >= AI_PILL_DP)
+    }
+
+    /**
+     * The items to show on a keyboard [widthDp] wide. When the full strip overflows, "Send" moves into the ... overflow menu
+     * (it also stays in the Command layer H); nothing else is ever dropped.
+     */
+    fun visibleItems(widthDp: Double): List<StripItem> =
+        if (fits(widthDp)) ITEMS else ITEMS.filter { it.id != "send" }
+
+    /** Set by the strip view: true while Send is hidden from the strip, so the ... menu lists it. */
+    @Volatile var sendInOverflow = false
 
     /** Long-press tooltip text; same as the content description so TalkBack and the tooltip agree. */
     fun tooltip(item: StripItem) = item.description

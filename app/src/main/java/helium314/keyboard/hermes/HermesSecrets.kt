@@ -50,6 +50,10 @@ object HermesSettings {
     }
     fun setStripSlot(c: Context, s: ThothLayout.StripSlot) = prefs(c).edit { putString(ThothLayout.SLOT_PREF, s.id); putBoolean(ThothLayout.SLOT_MIGRATION_FLAG, true) }
 
+    /** Idea capture v2 (11-30): hidden "Legacy capture screen" switch, default OFF. The old Thoth capture screen is only reachable from Settings while it is ON. */
+    fun legacyIdeaScreen(c: Context): Boolean = prefs(c).getBoolean("legacy_idea_screen", false)
+    fun setLegacyIdeaScreen(c: Context, on: Boolean) = prefs(c).edit { putBoolean("legacy_idea_screen", on) }
+
     /** Pinned strip entries (built-in or custom). Same preference as [pinned]; old values keep working. */
     fun pinnedRefs(c: Context): List<ModeRef> {
         val p = prefs(c)

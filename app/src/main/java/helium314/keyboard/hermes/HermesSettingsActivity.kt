@@ -86,10 +86,25 @@ class HermesSettingsActivity : Activity() {
             text = "Letter holds (hold any letter) + Panic off"
             setOnClickListener { startActivity(android.content.Intent(context, ThothLetterActivity::class.java)) }
         })
-        col.addView(Button(this).apply { // Idea System Phase 1
-            text = "New idea (capture box)"
-            setOnClickListener { startActivity(ThothIdeaActivity.intent(context, ThothIdea.Source.APP)) }
+        col.addView(Button(this).apply { // Idea capture v2: ideas live in Obsidian
+            text = "New idea (opens a new note in Obsidian)"
+            setOnClickListener { ThothNewIdeaActivity.start(context, null) }
         })
+        // Idea capture v2: the retired Thoth capture screen stays in the code behind this switch (default OFF). Nothing else reaches it.
+        val legacyButton = Button(this).apply {
+            text = "Open legacy capture screen"
+            visibility = if (HermesSettings.legacyIdeaScreen(context)) android.view.View.VISIBLE else android.view.View.GONE
+            setOnClickListener { startActivity(ThothIdeaActivity.intent(context, ThothIdea.Source.APP)) }
+        }
+        col.addView(android.widget.CheckBox(this).apply {
+            text = "Legacy capture screen (retired; keeps the old private queue reachable)"
+            isChecked = HermesSettings.legacyIdeaScreen(context)
+            setOnCheckedChangeListener { _, on ->
+                HermesSettings.setLegacyIdeaScreen(context, on)
+                legacyButton.visibility = if (on) android.view.View.VISIBLE else android.view.View.GONE
+            }
+        })
+        col.addView(legacyButton)
         col.addView(Button(this).apply {
             text = "Network privacy + offline switch"
             setOnClickListener { startActivity(android.content.Intent(context, ThothPrivacyActivity::class.java)) }

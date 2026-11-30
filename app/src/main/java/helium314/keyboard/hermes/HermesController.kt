@@ -143,6 +143,9 @@ object HermesController {
     /** v2b icon strip: Tools / Snippets / Send / ... overflow open their row over the strip (AI and Emoji have their own paths). */
     fun onStripKey(ime: LatinIME, connection: RichInputConnection, code: Int) {
         if (code == KeyCode.HERMES_SLOT) { onSlotKey(ime, connection); return }
+        // Idea capture v2: the permanent Idea icon. Tap = empty note; long press = the field text goes into the note. Works while locked (the phone asks to unlock, then Obsidian opens).
+        if (code == KeyCode.HERMES_IDEA) { dismiss(); openIdea(ime, connection); return }
+        if (code == KeyCode.HERMES_IDEA_FIELD) { dismiss(); saveFieldIdea(ime, connection); return }
         val start = when (code) {
             KeyCode.HERMES_TOOLS -> Page.TOOLS
             KeyCode.HERMES_SNIPPETS -> Page.SNIPPETS
@@ -361,8 +364,8 @@ object HermesController {
             Act.NEST -> arm(HermesMac.Shortcut.NEST_HUB)
             Act.NUMBER_ROW -> return ThothNumberRow.toast(ThothNumberRowGlue.toggle(view.context, backToLetters = false))
             Act.IDEA -> { dismiss(); openIdea(ime, conn); return null }
-            Act.IDEA_FIELD -> confirmRow(ime, conn, "Save as idea", "Saves your selected text (else the whole field) as an idea in your private queue. Works offline. Tap Save as idea to confirm.") {
-                saveFieldIdea(view, ime, conn) }
+            Act.IDEA_FIELD -> confirmRow(ime, conn, "Save as idea", "Opens a new idea note in Obsidian with your selected text (else the whole field). Tap Save as idea to confirm.") {
+                saveFieldIdea(ime, conn) }
         }
         return null
     }
@@ -558,6 +561,7 @@ object HermesController {
                 add(spanishToggleLabel(view, ime), accent = spanishOn(view, ime)) { toggleSpanish(view, ime, connection) }
                 add("Block AI in this app", tool = true) { blockThisApp(view, ime) } // Thoth H: undo it in the Privacy screen
                 add(cleanToggleLabel(view), accent = HermesSettings.dictateClean(view.context)) { toggleClean(view, ime, connection) }
+                if (ThothLayout.sendInOverflow) add("Send \u25B8", accent = true) { go(Page.SEND) } // strip too narrow for the Idea icon + Send: Send lives here
                 add("Mac clips", tool = true) { fetchMacClips(view, ime, connection) }
                 add("Send to Mac", tool = true) { sendToMac(view, ime, connection) }
                 // Thoth G: selection helper row, undo / redo, clipboard clear (pins stay)
@@ -1435,29 +1439,28 @@ object HermesController {
 
     // ---------------- Idea System: keyboard doors (write-only; nothing read from the vault) ----------------
 
-    /** Opens the idea box. Only a SELECTION (never the whole field) is carried over, and not at all in blocked fields. */
-    private fun openIdea(ime: LatinIME, connection: RichInputConnection) {
-        val sel = if (isBlocked(ime)) null else try { connection.getSelectedText(0)?.toString()?.takeIf { it.isNotBlank() }?.take(ThothIdea.MAX_CHARS) } catch (_: Exception) { null }
-        try { ime.startActivity(ThothIdeaActivity.intent(ime, ThothIdea.Source.KEYBOARD, sel)) } catch (_: Exception) {}
+    /** Idea capture v2: opens a NEW EMPTY idea note in Obsidian through the invisible trampoline. Nothing is read from the field. */
+    private fun openIdea(ime: LatinIME, @Suppress("UNUSED_PARAMETER") connection: RichInputConnection) {
+        ThothNewIdeaActivity.start(ime, null)
     }
 
-    /** Command layer "Save field text as idea": selection, else the whole field; goes to the private queue, then syncs. */
-    private fun saveFieldIdea(view: View, ime: LatinIME, connection: RichInputConnection) {
-        if (isBlocked(ime)) { setBusy(false, blockedMsg(ime)); return }
-        connection.finishComposingText()
-        val sel = connection.getSelectedText(0)?.toString()
-        val text = if (!sel.isNullOrEmpty()) sel else {
-            val cap = ThothIdea.MAX_CHARS + 1
-            (connection.getTextBeforeCursor(cap, 0)?.toString() ?: "") + (connection.getTextAfterCursor(cap, 0)?.toString() ?: "")
-        }
-        val bad = ThothIdea.check(text)
-        if (bad != ThothIdea.Check.OK) { setBusy(false, ThothIdea.saveMessage(if (bad == ThothIdea.Check.TOO_LONG) ThothIdea.SaveState.TOO_LONG else ThothIdea.SaveState.EMPTY)); return }
-        val ctx = view.context.applicationContext
-        setBusy(true, "Saving idea\u2026")
-        Thread {
-            val st = try { ThothIdeas.saveText(ctx, text, ThothIdea.Source.KEYBOARD) } catch (_: Exception) { ThothIdea.SaveState.QUEUED_TEXT }
-            main.post { if (popup == null) { busy = false } else setBusy(false, ThothIdea.saveMessage(st)) }
-        }.start()
+    /** The field text for an idea: the selection, else the whole field. Null in blocked fields (password, banking...) or when empty. */
+    private fun fieldTextForIdea(ime: LatinIME, connection: RichInputConnection): String? {
+        if (isBlocked(ime)) return null
+        return try {
+            connection.finishComposingText()
+            val sel = connection.getSelectedText(0)?.toString()
+            val text = if (!sel.isNullOrEmpty()) sel else {
+                val cap = ThothObsidianIdea.MAX_CHARS + 1
+                (connection.getTextBeforeCursor(cap, 0)?.toString() ?: "") + (connection.getTextAfterCursor(cap, 0)?.toString() ?: "")
+            }
+            ThothObsidianIdea.clean(text)
+        } catch (_: Exception) { null }
+    }
+
+    /** Strip Idea icon, long press / Command layer "Save field text as idea": the field text goes into the new note (empty field = empty note). */
+    private fun saveFieldIdea(ime: LatinIME, connection: RichInputConnection) {
+        ThothNewIdeaActivity.start(ime, fieldTextForIdea(ime, connection))
     }
 
     private fun sendToMac(view: View, ime: LatinIME, connection: RichInputConnection) {
