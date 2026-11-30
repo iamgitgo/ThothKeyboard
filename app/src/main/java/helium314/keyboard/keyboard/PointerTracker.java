@@ -157,6 +157,8 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
     private PopupKeysPanel mPopupKeysPanel;
     // Thoth hold-menus: true while a hold menu (space / mic) is open and owns this finger
     private boolean mThothHold;
+    // Thoth number row: this press of ?123 switched letters -> symbols page and the finger has not slid away yet
+    private boolean mThothQ123;
     // Thoth letter holds: asked by ThothLetterHold when its own hold time is up (all decisions live in that class)
     private final helium314.keyboard.hermes.ThothLetterHold.Host mThothLetterHost = this::thothLetterAccept;
     private boolean thothLetterAccept() {
@@ -718,6 +720,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
     }
 
     private void onDownEventInternal(final int x, final int y, final long eventTime) {
+        mThothQ123 = false; // Thoth number row: set below only for a ?123 press that came from the letters page
         Key key = onDownKey(x, y, eventTime);
         // Key selection by dragging finger is allowed when 1) key selection by dragging finger is
         // enabled by configuration, 2) this pointer starts dragging from modifier key, or 3) this
@@ -738,7 +741,12 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
             // {@link #setKeyboard}. In those cases, we should update key according to the new
             // keyboard layout.
             // Also height difference between keyboards needs to be considered.
-            if (callListenerOnPressAndCheckKeyboardLayoutChange(key, 0)) {
+            final boolean thothLayoutChanged = callListenerOnPressAndCheckKeyboardLayoutChange(key, 0);
+            // Thoth number row: HeliBoard switches to the symbols page on PRESS of ?123 (so press-slide-release types a symbol).
+            // Remember that this press did it: only then may a still hold open the number-row menu.
+            mThothQ123 = thothLayoutChanged && key.getCode() == KeyCode.SYMBOL_ALPHA
+                    && (mKeyboard.mId.getElement() == KeyboardElement.SYMBOLS || mKeyboard.mId.getElement() == KeyboardElement.SYMBOLS_SHIFTED);
+            if (thothLayoutChanged) {
                 final int yOffset = keyboardChangeOccupiedHeightDifference;
                 keyboardChangeOccupiedHeightDifference = 0;
                 CoordinateUtils.set(mDownCoordinates, x, y + yOffset);
@@ -836,6 +844,8 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
             return;
         }
         if (helium314.keyboard.hermes.ThothLetterHold.onMove(mPointerId, x, y)) return; // Thoth letter holds: menu open, it owns the finger
+        if (mThothQ123 && !helium314.keyboard.hermes.ThothHoldMenu.q123Still(x - mStartX, y - mStartY, Resources.getSystem().getDisplayMetrics().density))
+            mThothQ123 = false; // Thoth number row: the finger slid, so this press is a slide-to-symbol, never a hold
         if (mIsTrackingForActionDisabled) {
             return;
         }
@@ -1232,7 +1242,10 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
             sListener.onReleaseKey(popupKeyCode, false);
             return;
         }
-        if ((code == KeyCode.HERMES_MIC || (code == Constants.CODE_SPACE && key.getPopupKeys() == null))
+        if ((code == KeyCode.HERMES_MIC || (code == Constants.CODE_SPACE && key.getPopupKeys() == null)
+                // Thoth number row: ?123 held still (a slide before the hold time cleared mThothQ123 and keeps stock behaviour)
+                || (code == KeyCode.SYMBOL_ALPHA && mThothQ123 && helium314.keyboard.hermes.ThothHoldMenu.q123Still(
+                        mLastX - mStartX, mLastY - mStartY, Resources.getSystem().getDisplayMetrics().density)))
                 && sDrawingProxy instanceof android.view.View
                 && helium314.keyboard.hermes.ThothHoldMenu.openFromKey((android.view.View) sDrawingProxy, code,
                         key.getX(), key.getY(), key.getWidth(), key.getHeight(), mLastX, mLastY)) {
@@ -1364,6 +1377,14 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         if (code == KeyCode.SHIFT && sIsShiftLongPressSuppressed) {
             sIsShiftLongPressSuppressed = false;
             return;
+        }
+        if (code == KeyCode.SYMBOL_ALPHA && mThothQ123) { // Thoth number row: own hold time on ?123 (1.5x), only from the letters page
+            final long q123Ms = helium314.keyboard.hermes.ThothHoldMenu.q123HoldMs(
+                    Settings.getValues().mKeyLongpressTimeout, true, Settings.getValues().mLongPressSymbolsForNumpad);
+            if (q123Ms > 0) {
+                sTimerProxy.startLongPressTimerOf(this, (int) q123Ms);
+                return;
+            }
         }
         if (code == KeyCode.SYMBOL_ALPHA
             && (!Settings.getValues().mLongPressSymbolsForNumpad

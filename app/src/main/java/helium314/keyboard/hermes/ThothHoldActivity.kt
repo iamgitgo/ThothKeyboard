@@ -56,8 +56,10 @@ class ThothHoldActivity : Activity() {
             setOnClickListener { startActivity(android.content.Intent(context, ThothCommandCheatActivity::class.java)) }
         })
         col.addView(TextView(this).apply {
-            text = "?123 page: Date, Time, Date+time, Daily note, Calculator, Currency and Unit converter chips sit at the top of the symbols page " +
-                "(no hold menu on ?123 or the emoji key)."
+            text = "?123 page: Date, Time, Date+time, Number row (shows ON or OFF), Daily note, Calculator, Currency and Unit converter chips sit at the top " +
+                "of the symbols page. The Number row switch is HeliBoard's own Show number row setting: the ?123 hold, the chip, the Command layer N tile " +
+                "and Settings > Preferences all change the same thing. Number row is a layout setting, so its hold also works in password and banking fields. " +
+                "The emoji key has no hold menu."
             textSize = 13f; setPadding(0, pad, 0, 0)
         })
         setContentView(ScrollView(this).apply { addView(col, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)) })

@@ -52,3 +52,16 @@ Other edits for this change: `LatinIME.java` (one line: `ThothLetterHold.refresh
 With the master switch off (default on the first build) `owns()` is false and `onDown/onMove/onUp` return at once: HeliBoard behaves as before.
 
 To remove the feature: delete those seven tracker lines + the LatinIME line; nothing else depends on them.
+
+## Number row quick switch hook (11-30, branch `number-row`): `PointerTracker.java` only (+ one string of Thoth glue)
+
+HeliBoard's own **Show number row** preference (`show_number_row`) is the only setting. Logic lives in `hermes/ThothNumberRow.kt`
+(pure: shared pref access, wording, hold-vs-slide rule; glue `ThothNumberRowGlue` flips the pref and calls
+`KeyboardSwitcher.reloadKeyboard()`, no app restart). Doors: ?123 hold (below), the Number row chip (`HermesController` Page.SYMBOLS),
+the Command layer N tile (`ThothCommand` item `number_row`). No new core files; `PointerTracker.java` gets four small spots:
+
+1. field `mThothQ123`: true only when THIS press of ?123 switched letters -> symbols (HeliBoard switches on press) and the finger has not slid.
+2. `onDownEventInternal`: reset the flag, set it from the layout-change result of the press (the one `if` is split into a `final boolean`).
+3. `onMoveEvent`: a move beyond the Thoth slop clears the flag (a slide to a symbol key stays 100% stock).
+4. `startLongPressTimer` + `onLongPressed`: own hold time (1.5x) for ?123 while the flag is set; the existing hold-menu `if` also accepts ?123 when the finger is still.
+HeliBoard's "long press ?123 for numpad" option, when on, wins (our hold does not start). With the Hold actions switch `?123 key (number row)` off, nothing changes.

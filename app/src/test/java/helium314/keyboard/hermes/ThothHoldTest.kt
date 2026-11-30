@@ -154,8 +154,10 @@ class ThothHoldTest {
         assertEquals(listOf("Snippet folders", "Save as snippet", "Shortcuts list"), ThothHold.items(HoldKey.SNIPPETS).map { it.label })
     }
 
-    @Test fun emojiAndSymbolsKeysHaveNoHoldMenu() {
-        assertEquals(setOf("space", "mic", "ai", "clipboard", "snippets"), HoldKey.entries.map { it.id }.toSet())
+    @Test fun onlyTheApprovedKeysHaveAHoldMenuAndEmojiHasNone() {
+        // ?123 joined on 11-30 (number row quick switch); the emoji key still has no hold
+        assertEquals(setOf("space", "mic", "ai", "clipboard", "snippets", "numrow"), HoldKey.entries.map { it.id }.toSet())
+        assertEquals(listOf("Number row"), ThothHold.items(HoldKey.NUMBER_ROW).map { it.label })
     }
 
     @Test fun labelsShowTheCurrentState() {
@@ -168,7 +170,7 @@ class ThothHoldTest {
     }
 
     @Test fun symbolsPageChipRow() {
-        assertEquals(listOf("Date", "Time", "Date+time", "Daily note", "Calculator", "Currency", "Unit converter"), ThothHold.SYMBOL_CHIPS)
+        assertEquals(listOf("Date", "Time", "Date+time", "Number row", "Daily note", "Calculator", "Currency", "Unit converter"), ThothHold.SYMBOL_CHIPS)
     }
 
     // ---------------- Hold actions switches (config) ----------------
@@ -186,7 +188,7 @@ class ThothHoldTest {
         assertTrue(ThothHold.isOn({ store[it] }, HoldKey.SPACE))
         ThothHold.setOn({ k, v -> store[k] = v }, HoldKey.MIC, true)
         assertTrue(ThothHold.isOn({ store[it] }, HoldKey.MIC))
-        assertEquals(setOf("hold_space", "hold_mic", "hold_ai", "hold_clipboard", "hold_snippets"), HoldKey.entries.map { ThothHold.prefKey(it) }.toSet())
+        assertEquals(setOf("hold_space", "hold_mic", "hold_ai", "hold_clipboard", "hold_snippets", "hold_numrow"), HoldKey.entries.map { ThothHold.prefKey(it) }.toSet())
     }
 
     // ---------------- Save as snippet ----------------

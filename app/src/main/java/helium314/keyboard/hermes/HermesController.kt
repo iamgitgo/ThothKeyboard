@@ -221,7 +221,8 @@ object HermesController {
     fun holdLabelState(): ThothHold.LabelState {
         val ime = lastIme?.get(); val ctx = anchor?.get()?.context ?: ime ?: return ThothHold.LabelState()
         val pkg = ime?.currentInputEditorInfo?.packageName
-        return ThothHold.LabelState(ThothLang.isHinglish(), HermesSettings.spanishModeOn(ctx, pkg), HermesSettings.chineseModeOn(ctx, pkg), HermesSettings.dictateClean(ctx))
+        return ThothHold.LabelState(ThothLang.isHinglish(), HermesSettings.spanishModeOn(ctx, pkg), HermesSettings.chineseModeOn(ctx, pkg), HermesSettings.dictateClean(ctx),
+            ThothNumberRowGlue.isOn(ctx))
     }
 
     private fun holdToast(msg: String) { anchor?.get()?.context?.let { android.widget.Toast.makeText(it, msg, android.widget.Toast.LENGTH_SHORT).show() } }
@@ -263,6 +264,8 @@ object HermesController {
             ThothHold.SNIP_FOLDERS -> openFresh(ime, conn, Page.SNIPPETS)
             ThothHold.SNIP_SAVE -> openFresh(ime, conn, Page.SAVESNIP)
             ThothHold.SHORTCUTS -> openFresh(ime, conn, Page.TXTSHORT)
+            // ?123 hold: the press already opened the symbols page, so after the switch go back to the letters
+            ThothHold.NUMBER_ROW -> holdToast(ThothNumberRow.toast(ThothNumberRowGlue.toggle(view.context, backToLetters = true)))
         }
         return null
     }
@@ -280,7 +283,7 @@ object HermesController {
         val ime = lastIme?.get(); val ctx = anchor?.get()?.context ?: ime
         if (ctx == null) return CmdState(offline = ThothPrivacy.isOffline())
         val pkg = try { ime?.currentInputEditorInfo?.packageName } catch (_: Exception) { null }
-        return CmdState(ThothLang.isHinglish(), HermesSettings.spanishModeOn(ctx, pkg), HermesSettings.dictateClean(ctx), ThothPrivacy.isOffline())
+        return CmdState(ThothLang.isHinglish(), HermesSettings.spanishModeOn(ctx, pkg), HermesSettings.dictateClean(ctx), ThothPrivacy.isOffline(), ThothNumberRowGlue.isOn(ctx))
     }
 
     /** A real-side-effect item: opens a row with [title] and a Send button; the action runs only on that tap. */
@@ -297,7 +300,7 @@ object HermesController {
         val conn = lastConn?.get() ?: return "Keyboard is not ready"
         val view = anchor?.get() ?: return "Keyboard is not ready"
         if (item.network && ThothPrivacy.isOffline()) return ThothPrivacy.OFFLINE_MESSAGE
-        if (item.act != Act.KILL && isBlocked(ime)) return blockedMsg(ime)
+        if (item.act != Act.KILL && item.act != Act.NUMBER_ROW && isBlocked(ime)) return blockedMsg(ime) // number row = layout setting, allowed everywhere
         fun withRow(start: Page, block: () -> Unit) { openFresh(ime, conn, start); if (popup != null && !isBlocked(ime)) block() }
         fun mode(m: HermesMode) = withRow(Page.MAIN) { run(view, ime, conn, ModeRef.Builtin(m)) }
         fun code(c: Int) = ime.onCodeInput(c, helium314.keyboard.latin.common.Constants.SUGGESTION_STRIP_COORDINATE,
@@ -351,6 +354,7 @@ object HermesController {
             Act.REDO -> { if (!ThothTyping.on(ThothTyping.Opt.UNDO_REDO)) return "Redo is off in Thoth Keyboard > Typing"; code(KeyCode.REDO) }
             Act.YOGA -> arm(HermesMac.Shortcut.YOGA_TV)
             Act.NEST -> arm(HermesMac.Shortcut.NEST_HUB)
+            Act.NUMBER_ROW -> return ThothNumberRow.toast(ThothNumberRowGlue.toggle(view.context, backToLetters = false))
         }
         return null
     }
@@ -358,7 +362,10 @@ object HermesController {
     /** Called when the keyboard page changes: the ?123 page gets the stamp chip row, any other page removes it. */
     fun onKeyboardPage(ime: LatinIME, connection: RichInputConnection, symbols: Boolean) {
         if (!symbols) { if (popup != null && page == Page.SYMBOLS) dismiss(); return }
-        if (popup != null) return // another row is open: leave it alone
+        if (popup != null) { // another row is open: leave it alone (the ?123 row itself is redrawn: the Number row chip shows live state)
+            if (page == Page.SYMBOLS) anchor?.get()?.let { render(it, ime, connection, true) }
+            return
+        }
         if (anchor?.get() == null || !ime.isInputViewShown || isBlocked(ime)) return
         open(ime, connection, Page.SYMBOLS, autoMode = false)
     }
@@ -733,6 +740,12 @@ object HermesController {
                 add("Date", tool = true) { insertPlain(ime, connection, HermesTools.dateStamp()) }
                 add("Time", tool = true) { insertPlain(ime, connection, HermesTools.timeStamp()) }
                 add("Date+time", tool = true) { insertPlain(ime, connection, HermesTools.dateTimeStamp()) }
+                // one tap flips HeliBoard's own "Show number row" setting; the keyboard rebuilds at once and stays on this page
+                val rowOn = ThothNumberRowGlue.isOn(view.context)
+                add(ThothNumberRow.chipLabel(rowOn), accent = rowOn, tool = !rowOn) { // blue = ON, so the state shows at a glance
+                    holdToast(ThothNumberRow.toast(ThothNumberRowGlue.toggle(view.context, backToLetters = false)))
+                    go(Page.SYMBOLS) // redraw the chip with the new state
+                }
                 add("Daily note", tool = true) { insertPlain(ime, connection, ThothVault.dateChips(java.util.Calendar.getInstance()).first().text) }
                 add("Calculator", tool = true) { calcOrConvert(view, ime, connection) }
                 add("Currency", tool = true) { currencyChip(view, ime, connection) }

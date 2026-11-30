@@ -15,7 +15,7 @@ package helium314.keyboard.hermes
 enum class Act {
     ASK, ZH, ZH_EN, CLEAN, CALC, CURRENCY, DATE, TIME, DATETIME, DAILY, EXPLAIN, FIX, TONE, HINGLISH, TO_HERMES, TO_LOOPS,
     ISHA, KILL, FIND, LANG_SWITCH, SEND_MAC, MAC_CLIPS, QUICK_NOTE, NOTE_PROJECT, PHOTO, PINNED, REMIND, REPLY,
-    SUMMARIZE, SPANISH, SNIPPETS, SELECTION, TRANSLATE_COPIED, TELEGRAM, UNDO, REDO, VOICE_NOTE, EMAIL, CONTINUE, YOGA, NEST
+    SUMMARIZE, SPANISH, SNIPPETS, SELECTION, TRANSLATE_COPIED, TELEGRAM, UNDO, REDO, VOICE_NOTE, EMAIL, CONTINUE, YOGA, NEST, NUMBER_ROW
 }
 
 /**
@@ -25,7 +25,7 @@ enum class Act {
 data class CmdItem(val id: String, val act: Act, val label: String, val hint: String, val network: Boolean = false, val confirm: Boolean = false)
 
 /** State that changes the wording of some items. */
-data class CmdState(val hinglish: Boolean = false, val spanish: Boolean = false, val clean: Boolean = false, val offline: Boolean = false)
+data class CmdState(val hinglish: Boolean = false, val spanish: Boolean = false, val clean: Boolean = false, val offline: Boolean = false, val numberRow: Boolean = false)
 
 object ThothCommand {
     /** Every feature that can be placed on a tile. Order = how the pickers list them. */
@@ -72,6 +72,7 @@ object ThothCommand {
         CmdItem("continue", Act.CONTINUE, "Continue my sentence", "Adds the next few words", network = true),
         CmdItem("yoga", Act.YOGA, "Yoga on LR TV", "Starts yoga on the TV, asks to confirm", network = true, confirm = true),
         CmdItem("nest", Act.NEST, "Nest Hub cast", "Casts to the Nest Hub, asks to confirm", network = true, confirm = true),
+        CmdItem("number_row", Act.NUMBER_ROW, "Number row on/off", "Shows or hides the digit row (same setting as ?123 hold)"),
     )
 
     private val BY_ID = CATALOG.associateBy { it.id }
@@ -105,7 +106,7 @@ object ThothCommand {
         TileDef('K', "Kill", listOf("kill")),
         TileDef('L', "Link", listOf("find", "lang")),
         TileDef('M', "Mac", listOf("send_mac", "mac_clips")),
-        TileDef('N', "Note", listOf("quick_note", "note_project")),
+        TileDef('N', "Note", listOf("quick_note", "note_project", "number_row")), // N = Note, and N = Number row
         TileDef('O', "OCR", listOf("photo")),
         TileDef('P', "Pinned", listOf("pinned", "project_note")),
         TileDef('R', "Remind", listOf("remind", "reply")),
@@ -225,6 +226,7 @@ object ThothCommand {
         Act.HINGLISH -> "Hinglish typing: " + if (s.hinglish) "ON" else "OFF"
         Act.SPANISH -> "Spanish chat mode: " + if (s.spanish) "ON" else "OFF"
         Act.KILL -> "Offline mode: " + if (s.offline) "ON" else "OFF"
+        Act.NUMBER_ROW -> ThothNumberRow.commandLabel(s.numberRow)
         else -> i.label
     }
 

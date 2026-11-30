@@ -66,11 +66,12 @@ object ThothHoldMenu {
     private fun keyFor(code: Int): HoldKey? = when (code) {
         Constants.CODE_SPACE -> HoldKey.SPACE
         KeyCode.HERMES_MIC -> HoldKey.MIC
+        KeyCode.SYMBOL_ALPHA -> HoldKey.NUMBER_ROW // only reached from PointerTracker's ?123 hook (it checks the press came from the letters page)
         else -> null
     }
 
-    /** Keys that draw the corner hint dot. */
-    @JvmStatic fun hasHold(code: Int): Boolean = dotsEnabled && (keyFor(code)?.let { switchOn(it) } ?: false)
+    /** Keys that draw the corner hint dot (not ?123: the same key is ABC on the symbols page, where there is no hold). */
+    @JvmStatic fun hasHold(code: Int): Boolean = dotsEnabled && (keyFor(code)?.takeIf { it != HoldKey.NUMBER_ROW }?.let { switchOn(it) } ?: false)
 
     /** Hold time for the PointerTracker timer; <= 0 = no hold on this key (switch off) so the stock behaviour stays. */
     @JvmStatic fun holdMsFor(code: Int, baseMs: Int): Long {
@@ -88,7 +89,7 @@ object ThothHoldMenu {
         val key = keyFor(code) ?: return false
         if (session != null) return false
         val ctx = view.context
-        val gate = ThothHold.gate(HermesSettings.holdOn(ctx, key), HermesController.holdFieldBlocked())
+        val gate = ThothHold.gateFor(key, HermesSettings.holdOn(ctx, key), if (key == HoldKey.NUMBER_ROW) false else HermesController.holdFieldBlocked())
         if (gate != ThothHold.Gate.OPEN) return false
         if (key == HoldKey.MIC && ThothVoice.isListening) return false // a tap stops dictation; no menu while it listens
         val loc = IntArray(2); view.getLocationInWindow(loc)
@@ -98,6 +99,15 @@ object ThothHoldMenu {
         m.timer(0) // holdMs = 0: the platform timer already fired
         return show(view, key, keyBox, m, loc[0], loc[1])
     }
+
+    /** PointerTracker: is a ?123 hold even allowed to start (switch on, press came from letters, numpad long press off)? */
+    @JvmStatic fun q123HoldMs(baseMs: Int, fromLetters: Boolean, numpadLongPress: Boolean): Long {
+        if (!ThothNumberRow.mayStartHold(switchOn(HoldKey.NUMBER_ROW), fromLetters, numpadLongPress)) return -1
+        return ThothHold.holdMs(HoldKey.NUMBER_ROW, baseMs.toLong())
+    }
+
+    /** PointerTracker: finger still on the key (within the slop) after the hold time? Any slide before that keeps stock behaviour. */
+    @JvmStatic fun q123Still(dx: Int, dy: Int, density: Float): Boolean = ThothNumberRow.holdStill(dx.toFloat(), dy.toFloat(), ThothSlide.SLOP_DP * density)
 
     @JvmStatic fun onKeyMove(x: Int, y: Int) {
         val s = session ?: return

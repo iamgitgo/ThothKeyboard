@@ -12,7 +12,8 @@ enum class HoldKey(val id: String, val title: String, val help: String) {
     MIC("mic", "Mic key", "Hold (a bit longer than other keys): Voice note, Photo to text, Clean dictation on or off. Tap still dictates."),
     AI("ai", "AI key", "Hold: Ask AI, Summarize, Explain. Tap still opens the AI row."),
     CLIPBOARD("clipboard", "Clipboard key (top strip slot)", "Hold: Send to Mac (clipboard or selected text). Only when the slot is set to Clipboard."),
-    SNIPPETS("snippets", "Snippets key", "Hold: Snippet folders, Save as snippet, Shortcuts list.");
+    SNIPPETS("snippets", "Snippets key", "Hold: Snippet folders, Save as snippet, Shortcuts list."),
+    NUMBER_ROW("numrow", "?123 key (number row)", "Hold ?123 without sliding: Number row ON or OFF, release over it to switch. Tap still opens the symbols page; press, slide to a symbol and release still types it.");
 }
 
 /** One entry of a hold menu. [network] items are greyed while the privacy kill switch is on. */
@@ -39,6 +40,7 @@ object ThothHold {
     const val SNIP_FOLDERS = "snip_folders"
     const val SNIP_SAVE = "snip_save"
     const val SHORTCUTS = "shortcuts_list"
+    const val NUMBER_ROW = "number_row"
 
     /** Static items per key (labels without state). Order = top-to-bottom as the user reads it. */
     fun items(key: HoldKey): List<HoldItem> = when (key) {
@@ -53,10 +55,11 @@ object ThothHold {
         HoldKey.CLIPBOARD -> listOf(HoldItem(SEND_MAC, "Send to Mac", network = true))
         HoldKey.SNIPPETS -> listOf(
             HoldItem(SNIP_FOLDERS, "Snippet folders"), HoldItem(SNIP_SAVE, "Save as snippet"), HoldItem(SHORTCUTS, "Shortcuts list"))
+        HoldKey.NUMBER_ROW -> listOf(HoldItem(NUMBER_ROW, "Number row"))
     }
 
     /** State shown in the labels: current language, per-app modes, clean dictation. */
-    data class LabelState(val hinglish: Boolean = false, val spanish: Boolean = false, val chinese: Boolean = false, val clean: Boolean = false)
+    data class LabelState(val hinglish: Boolean = false, val spanish: Boolean = false, val chinese: Boolean = false, val clean: Boolean = false, val numberRow: Boolean = false)
 
     /** Menu items with state in the label (a check mark = current / on). */
     fun labelled(key: HoldKey, s: LabelState): List<HoldItem> = items(key).map { it.copy(label = labelFor(it, s)) }
@@ -67,6 +70,7 @@ object ThothHold {
         SPANISH -> "Spanish chat mode: " + if (s.spanish) "ON" else "OFF"
         CHINESE -> "Chinese supplier mode: " + if (s.chinese) "ON" else "OFF"
         CLEAN_TOGGLE -> "Clean dictation: " + if (s.clean) "ON" else "OFF"
+        NUMBER_ROW -> ThothNumberRow.holdLabel(s.numberRow)
         else -> item.label
     }
 
@@ -78,7 +82,7 @@ object ThothHold {
     /** Hold time in ms for [key] given the base long-press time of the keyboard. */
     fun holdMs(key: HoldKey, baseMs: Long): Long = baseMs * when (key) {
         HoldKey.MIC -> MIC_X10
-        HoldKey.SPACE -> SPACE_X10
+        HoldKey.SPACE, HoldKey.NUMBER_ROW -> SPACE_X10 // ?123: same 1.5x as the stock numpad long press, so a quick tap or slide never reaches it
         else -> DEFAULT_X10
     } / 10
 
@@ -104,6 +108,10 @@ object ThothHold {
         else -> Gate.OPEN
     }
 
+    /** The ?123 number-row hold is a layout setting, not a feature that reads text: only its own switch gates it, never the field. */
+    fun gateFor(key: HoldKey, switchOn: Boolean, fieldBlocked: Boolean): Gate =
+        if (key == HoldKey.NUMBER_ROW) gate(switchOn, false) else gate(switchOn, fieldBlocked)
+
     /** A network item can not be chosen while the privacy kill switch is on. */
     fun itemUsable(item: HoldItem, offline: Boolean) = !(item.network && offline)
 
@@ -112,7 +120,8 @@ object ThothHold {
 
     // ---- ?123 chip row ----
     /** Stamp chips at the top of the symbols page. Only entry points: the features already exist in Tools. */
-    val SYMBOL_CHIPS = listOf("Date", "Time", "Date+time", "Daily note", "Calculator", "Currency", "Unit converter")
+    const val NUMBER_ROW_CHIP = "Number row" // the chip shows the state ("Number row: ON"), see ThothNumberRow.chipLabel
+    val SYMBOL_CHIPS = listOf("Date", "Time", "Date+time", NUMBER_ROW_CHIP, "Daily note", "Calculator", "Currency", "Unit converter")
 
     // ---- Save as snippet ----
     /** Short name for a new snippet: first words of [body], at most 24 chars, no '|' or line breaks. */
