@@ -17,7 +17,7 @@ class ThothHoldActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val pad = (16 * resources.displayMetrics.density).toInt()
-        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad * 2, pad, pad) }
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, thothTopInset(), pad, pad) }
         col.addView(TextView(this).apply { text = "Hold actions"; textSize = 24f })
         col.addView(TextView(this).apply {
             text = "Tap does the one main thing. Hold opens a small menu above the key; slide to an item and let go to pick it. " +

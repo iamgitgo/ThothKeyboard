@@ -12,6 +12,16 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 
+/** Top padding that clears the (edge-to-edge) status bar and the action bar, so the first lines are not hidden under the title. */
+internal fun Activity.thothTopInset(): Int {
+    val tv = android.util.TypedValue()
+    var h = 0
+    if (theme.resolveAttribute(android.R.attr.actionBarSize, tv, true)) h = android.util.TypedValue.complexToDimensionPixelSize(tv.data, resources.displayMetrics)
+    val id = resources.getIdentifier("status_bar_height", "dimen", "android")
+    if (id > 0) h += resources.getDimensionPixelSize(id)
+    return h + (8 * resources.displayMetrics.density).toInt()
+}
+
 /**
  * Settings > Command layer (11-29). Lists every tile with its items; simple pickers reassign, add or hide any item or tile;
  * Reset puts everything back; the cheat sheet opens from here. Every change is saved at once as ONE short string of overrides
@@ -22,7 +32,7 @@ class ThothCommandActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; val p = dp(16); setPadding(p, dp(32), p, p) }
+        col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; val p = dp(16); setPadding(p, thothTopInset(), p, p) }
         setContentView(ScrollView(this).apply { addView(col, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)) })
         render()
     }
@@ -104,7 +114,7 @@ class ThothCommandCheatActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val d = resources.displayMetrics.density
-        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding((14 * d).toInt(), (28 * d).toInt(), (14 * d).toInt(), (10 * d).toInt()) }
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding((14 * d).toInt(), thothTopInset(), (14 * d).toInt(), (10 * d).toInt()) }
         col.addView(TextView(this).apply { text = "Command cheat sheet"; textSize = 20f })
         col.addView(TextView(this).apply {
             text = "Hold the wrench key \u2192 slide to a letter \u2192 slide to an item \u2192 let go. Let go anywhere else to cancel."
@@ -112,7 +122,7 @@ class ThothCommandCheatActivity : Activity() {
         })
         val raw = HermesSettings.commandConfig(this)
         val state = CmdState()
-        for (letter in ThothCommand.LETTERS) {
+        for (letter in ThothCommand.LETTERS.sorted()) { // A to Z: the letter is the first letter of the feature, so a lookup by name is easy
             val items = ThothCommand.itemsFor(raw, letter)
             if (items.isEmpty()) continue
             col.addView(TextView(this).apply {
@@ -120,7 +130,7 @@ class ThothCommandCheatActivity : Activity() {
                 textSize = 12.5f; setPadding(0, (2 * d).toInt(), 0, 0); tag = "cheat_$letter"
             })
         }
-        val spare = ThothCommand.LETTERS.filter { ThothCommand.itemsFor(raw, it).isEmpty() }
+        val spare = ThothCommand.LETTERS.sorted().filter { ThothCommand.itemsFor(raw, it).isEmpty() }
         if (spare.isNotEmpty()) col.addView(TextView(this).apply {
             text = "Empty (dim): ${spare.joinToString(" ")}  \u2014 add items in Settings > Command layer"; textSize = 12f; setPadding(0, (6 * d).toInt(), 0, 0)
         })

@@ -213,7 +213,7 @@ object ThothCommandLayer {
         private val tileText = colors.get(ColorType.KEY_TEXT)
         private val hintText = colors.get(ColorType.KEY_HINT_TEXT)
         private val accent = colors.get(ColorType.ACTION_KEY_BACKGROUND)
-        private val onAccent = colors.get(ColorType.ACTION_KEY_ICON)
+        private val onAccent = contrastOn(accent) // the theme's icon colour is white on a pale accent in light mode: pick by brightness
         private val menuBg = colors.get(ColorType.POPUP_KEYS_BACKGROUND)
         private val menuText = colors.get(ColorType.POPUP_KEY_TEXT)
         private val dimBg = colors.get(ColorType.FUNCTIONAL_KEY_BACKGROUND)
@@ -224,6 +224,11 @@ object ThothCommandLayer {
         private val r = RectF()
 
         init { contentDescription = "Command layer"; isClickable = true }
+
+        private fun contrastOn(bg: Int): Int {
+            val lum = 0.299 * ((bg shr 16) and 0xFF) + 0.587 * ((bg shr 8) and 0xFF) + 0.114 * (bg and 0xFF)
+            return if (lum > 150) 0xFF10151A.toInt() else 0xFFFFFFFF.toInt()
+        }
 
         private fun a(c: Int, alpha: Int) = (c and 0x00FFFFFF) or (alpha shl 24)
 
