@@ -76,6 +76,21 @@ class CustomModesTest {
         assertEquals(HermesPins.DEFAULT.map { it.name }, HermesPins.parseRefs(null, customs).map { it.key })
     }
 
+    @Test fun deletingTheLeftoverPirateTestModeKeepsSeedsAndUnpinsIt() {
+        val pirate = CustomMode("pirate1", "Pirate", "Rewrite like a pirate.")
+        val customs = CustomModes.SEEDS + pirate
+        val raw = "FIX,c:pirate1,c:seed-mon"
+        assertEquals(listOf("FIX", "c:pirate1", "c:seed-mon"), HermesPins.parseRefs(raw, customs).map { it.key })
+        val after = CustomModes.delete(customs, "pirate1")
+        assertEquals(CustomModes.SEEDS, after) // the three default seeds are untouched
+        assertFalse(after.any { it.name == "Pirate" })
+        val pins = HermesPins.parseRefs(raw, after).map { it.key }
+        assertFalse(pins.any { it == "c:pirate1" }, "pinned list must not keep Pirate: $pins")
+        assertTrue("c:seed-mon" in pins)
+        assertFalse(HermesPins.allRefs(after).any { it.label == "Pirate" })
+        assertFalse(CustomModes.serialize(after).contains("Pirate"))
+    }
+
     @Test fun moreHoldsEverythingNotOnMainIncludingCustoms() {
         val customs = CustomModes.SEEDS
         val main = HermesPins.mainRefs(HermesPins.parseRefs("FIX,c:seed-mon,SHORTER", customs), AppProfile.DEFAULT)

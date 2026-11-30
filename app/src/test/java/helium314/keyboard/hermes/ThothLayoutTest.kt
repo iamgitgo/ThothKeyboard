@@ -4,11 +4,39 @@ package helium314.keyboard.hermes
 import helium314.keyboard.keyboard.internal.keyboard_parser.floris.KeyCode
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class ThothLayoutTest {
-    @Test fun stripOrderIsToolsEmojiMicSnippetsSendAiMenu() {
-        assertEquals(listOf("tools", "emoji", "mic", "snippets", "send", "ai", "menu"), ThothLayout.ITEMS.map { it.id })
+    @Test fun stripOrderIsToolsEmojiSlotSnippetsSendAiMenu() {
+        assertEquals(listOf("tools", "emoji", "slot", "snippets", "send", "ai", "menu"), ThothLayout.ITEMS.map { it.id })
+    }
+
+    @Test fun noMicIconInTheTopStrip() {
+        assertTrue(ThothLayout.ITEMS.none { it.id == "mic" || it.code == KeyCode.HERMES_MIC })
+    }
+
+    @Test fun slotDefaultsToClipboardWithFiveChoices() {
+        assertEquals(ThothLayout.StripSlot.CLIPBOARD, ThothLayout.StripSlot.DEFAULT)
+        assertEquals(listOf("clipboard", "capture", "translate", "selection", "remind"), ThothLayout.StripSlot.entries.map { it.id })
+        assertEquals(ThothLayout.StripSlot.CLIPBOARD, ThothLayout.StripSlot.fromId(null))
+        assertEquals(ThothLayout.StripSlot.CLIPBOARD, ThothLayout.StripSlot.fromId("garbage"))
+        assertEquals(ThothLayout.StripSlot.REMIND, ThothLayout.StripSlot.fromId("remind"))
+        assertEquals(KeyCode.HERMES_SLOT, ThothLayout.ITEMS.first { it.id == "slot" }.code)
+    }
+
+    @Test fun slotMigrationRunsOnceAndKeepsOtherStripChoices() {
+        // existing install (had the mic icon): clipboard is written once, nothing else
+        val first = ThothLayout.slotMigrationEdits(false, null)
+        assertEquals(setOf(ThothLayout.SLOT_PREF, ThothLayout.SLOT_MIGRATION_FLAG), first.keys)
+        assertEquals("clipboard", first[ThothLayout.SLOT_PREF])
+        assertFalse(first.keys.any { it in setOf("toolbar_mode", "pinned_toolbar_keys", "show_emoji_key", ThothLayout.MIGRATION_FLAG) })
+        // second start: nothing
+        assertTrue(ThothLayout.slotMigrationEdits(true, "clipboard").isEmpty())
+        // a valid choice already stored is not reset, only the flag is set
+        assertEquals(setOf(ThothLayout.SLOT_MIGRATION_FLAG), ThothLayout.slotMigrationEdits(false, "capture").keys)
+        // an unknown stored value is repaired
+        assertEquals("clipboard", ThothLayout.slotMigrationEdits(false, "bogus")[ThothLayout.SLOT_PREF])
     }
 
     @Test fun onlyAiIsLabelled() {
@@ -53,10 +81,9 @@ class ThothLayoutTest {
 }
 
 class ThothMicPlacementTest {
-    @Test fun micIsRightAfterEmojiAndHasItsOwnCode() {
+    @Test fun slotIsRightAfterEmoji() {
         val ids = ThothLayout.ITEMS.map { it.id }
-        assertEquals(ids.indexOf("emoji") + 1, ids.indexOf("mic"))
-        assertEquals(KeyCode.HERMES_MIC, ThothLayout.ITEMS.first { it.id == "mic" }.code)
+        assertEquals(ids.indexOf("emoji") + 1, ids.indexOf("slot"))
     }
 
     @Test fun micIsNeverConfusedWithAskIsha() {

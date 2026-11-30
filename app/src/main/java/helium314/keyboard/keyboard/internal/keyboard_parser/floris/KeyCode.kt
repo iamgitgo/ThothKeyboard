@@ -190,6 +190,7 @@ object KeyCode {
     const val HERMES_SEND =               -10063
     const val HERMES_MENU =               -10064
     const val HERMES_MIC =                -10065 // Thoth v2c: dictation mic key (strip)
+    const val HERMES_SLOT =               -10066 // Thoth layout tweak 11-29: configurable top-strip slot (clipboard by default)
 
     // Valid in popups and for toolbar key long press only
     const val KEY_REPEAT =                -11000
@@ -217,7 +218,7 @@ object KeyCode {
         MEDIA_PREVIOUS, VOL_UP, VOL_DOWN, MUTE, F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12, BACK,
         TIMESTAMP, CTRL_LEFT, CTRL_RIGHT, ALT_LEFT, ALT_RIGHT, META_LEFT, META_RIGHT, SEND_INTENT_ONE, SEND_INTENT_TWO,
         SEND_INTENT_THREE, EMOJI_SEARCH, INLINE_EMOJI_SEARCH_DONE, META_LOCK,
-        BACKGROUND_GATHERING, BACKGROUND_GATHERING_TEMP_OFF, DPAD, HERMES_AI, HERMES_TOOLS, HERMES_SNIPPETS, HERMES_SEND, HERMES_MENU, HERMES_MIC,
+        BACKGROUND_GATHERING, BACKGROUND_GATHERING_TEMP_OFF, DPAD, HERMES_AI, HERMES_TOOLS, HERMES_SNIPPETS, HERMES_SEND, HERMES_MENU, HERMES_MIC, HERMES_SLOT,
         -> this
 
         KEY_REPEAT if (longPress) -> this

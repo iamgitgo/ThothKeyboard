@@ -31,7 +31,7 @@ object HermesController {
 
     // Thoth E: WRITE / TRANS / EXPLAIN = the grouped writing helpers under More; TONE = the formal-to-casual slider
     // Thoth F: VAULT = Hermes + Obsidian page (Capture, Remind, Project note, Find note, Dates, Photo to text, Voice note)
-    private enum class Page { MAIN, MORE, TOOLS, SNIPPETS, BLANKS, SEND, SHORTCUTS, MAC, CLIPS, OVERFLOW, WRITE, TRANS, EXPLAIN, TONE, VAULT, CAPTURE, PROJECTS, DATES, VNOTE, EDIT }
+    private enum class Page { MAIN, MORE, TOOLS, SNIPPETS, BLANKS, SEND, SHORTCUTS, MAC, CLIPS, OVERFLOW, WRITE, TRANS, EXPLAIN, TONE, VAULT, CAPTURE, PROJECTS, DATES, VNOTE, EDIT, COPIED }
 
     // Thoth G state (memory only): snippet folder chip, {date}/{time} values still to tap through, selection helper row
     private var snippetFolder: String? = null           // null = All
@@ -136,6 +136,7 @@ object HermesController {
 
     /** v2b icon strip: Tools / Snippets / Send / ... overflow open their row over the strip (AI and Emoji have their own paths). */
     fun onStripKey(ime: LatinIME, connection: RichInputConnection, code: Int) {
+        if (code == KeyCode.HERMES_SLOT) { onSlotKey(ime, connection); return }
         val start = when (code) {
             KeyCode.HERMES_TOOLS -> Page.TOOLS
             KeyCode.HERMES_SNIPPETS -> Page.SNIPPETS
@@ -144,6 +145,30 @@ object HermesController {
             else -> return
         }
         open(ime, connection, start)
+    }
+
+    /**
+     * Layout tweak 11-29: the configurable second strip icon. One tap = the chosen action:
+     * Clipboard opens the normal clipboard history panel (pinned clips first), Quick capture opens the capture chips,
+     * Translate copied / Remind me run their action at once (the tap is the user's), Selection row opens the edit row.
+     */
+    fun onSlotKey(ime: LatinIME, connection: RichInputConnection) {
+        val view = anchor?.get()
+        when (HermesSettings.stripSlot(view?.context ?: ime)) {
+            ThothLayout.StripSlot.CLIPBOARD -> { dismiss(); sendCode(ime, KeyCode.CLIPBOARD) }
+            ThothLayout.StripSlot.CAPTURE -> { open(ime, connection, Page.CAPTURE); if (popup != null) { statusText = captureHint(); status?.text = statusText } }
+            ThothLayout.StripSlot.SELECTION -> { editAuto = false; open(ime, connection, Page.EDIT) }
+            ThothLayout.StripSlot.TRANSLATE -> {
+                open(ime, connection, Page.COPIED)
+                val v = anchor?.get()
+                if (popup != null && v != null && !isBlocked(ime)) translateCopied(v, ime, connection)
+            }
+            ThothLayout.StripSlot.REMIND -> {
+                open(ime, connection, Page.COPIED)
+                val v = anchor?.get()
+                if (popup != null && v != null && !isBlocked(ime)) remindParse(v, ime, connection)
+            }
+        }
     }
 
     /** Opens the row at [start]; tapping the same icon again closes it, another icon switches. */
@@ -179,7 +204,8 @@ object HermesController {
         Page.SHORTCUTS -> if (home == Page.OVERFLOW) Page.OVERFLOW else Page.SEND
         Page.CLIPS -> Page.OVERFLOW
         Page.VAULT -> if (home == Page.OVERFLOW) Page.OVERFLOW else Page.SEND
-        Page.CAPTURE, Page.PROJECTS -> Page.VAULT
+        Page.CAPTURE -> if (home == Page.CAPTURE) null else Page.VAULT
+        Page.PROJECTS -> Page.VAULT
         Page.DATES -> datesBack
         else -> null
     }
@@ -472,8 +498,12 @@ object HermesController {
                 if (ThothOcr.peek() != null) add("Last scan", tool = true) { showPendingScan(true) }
                 if (undoOriginal != null) add("Undo") { undo(ime, connection) }
             }
+            Page.COPIED -> { // top-strip slot Translate copied / Remind me: the action runs on the tap; this row only offers Close
+                add("\u2715 Close") { dismiss() }
+                if (undoOriginal != null) add("Undo") { undo(ime, connection) }
+            }
             Page.CAPTURE -> {
-                add("\u25C2 Back") { statusText = ""; go(Page.VAULT) }
+                if (home == Page.CAPTURE) add("\u2715 Close") { dismiss() } else add("\u25C2 Back") { statusText = ""; go(Page.VAULT) }
                 ThothVault.TAG_CHIPS.forEach { t ->
                     add("#$t", accent = t in capTags) {
                         if (!capTags.add(t)) capTags.remove(t)
@@ -498,7 +528,7 @@ object HermesController {
                 if (undoOriginal != null) add("Undo") { undo(ime, connection) }
             }
             Page.EDIT -> { // Thoth G: selection helper row
-                if (editAuto) add("\u2715 Close") { rememberEditClose(connection); dismiss() } else add("\u25C2 Back") { go(Page.OVERFLOW) }
+                if (editAuto || home == Page.EDIT) add("\u2715 Close") { rememberEditClose(connection); dismiss() } else add("\u25C2 Back") { go(Page.OVERFLOW) }
                 add("Word", tool = true) { editKey(ime, KeyCode.CLIPBOARD_SELECT_WORD, "Word selected") }
                 add("Line", tool = true) { selectLine(connection) }
                 add("All", tool = true) { editKey(ime, KeyCode.CLIPBOARD_SELECT_ALL, "All selected") }

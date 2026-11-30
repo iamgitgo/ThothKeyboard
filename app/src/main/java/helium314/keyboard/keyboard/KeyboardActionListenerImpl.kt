@@ -133,7 +133,7 @@ class KeyboardActionListenerImpl(private val latinIME: LatinIME, private val inp
                 helium314.keyboard.hermes.ThothVoice.onMicKey(latinIME, connection)
                 return
             }
-            KeyCode.HERMES_TOOLS, KeyCode.HERMES_SNIPPETS, KeyCode.HERMES_SEND, KeyCode.HERMES_MENU -> {
+            KeyCode.HERMES_TOOLS, KeyCode.HERMES_SNIPPETS, KeyCode.HERMES_SEND, KeyCode.HERMES_MENU, KeyCode.HERMES_SLOT -> {
                 helium314.keyboard.hermes.HermesController.onStripKey(latinIME, connection, primaryCode)
                 return
             }

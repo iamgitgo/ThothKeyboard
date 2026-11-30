@@ -11,8 +11,6 @@
       "email":    { "label": "@", "labelFlags": 1073741824, "groupId": 1, "type": "function", "width": 0.1 },
       "uri":      { "label": "/", "labelFlags": 1073741824, "groupId": 1, "type": "function", "width": 0.1 }
     },
-    { "$": "keyboard_state_selector", "emojiKeyEnabled": { "$": "keyboard_state_selector", "alphabet": { "label": "emoji", "width": 0.1,
-      "popup": { "relevant": [ { "label": "!icon/language_switch_key|!code/key_language_switch" } ] } } } },
     { "$": "keyboard_state_selector", "languageKeyEnabled": { "$": "keyboard_state_selector", "alphabet": { "label": "language_switch", "width": 0.1 }}},
     { "$": "keyboard_state_selector", "symbols": { "label": "numpad" } },
     { "label": "space" },
@@ -21,7 +19,7 @@
       "dpad": { "label": "symbol" }
     },
     { "label": "period", "labelFlags": 1073741824, "width": 0.1 },
-    { "$": "keyboard_state_selector", "alphabet": { "label": "!icon/voice|!code/-10065", "type": "function", "width": 0.1 } },
-    { "label": "action", "width": 0.14, "labelFlags": 1073741824 }
+    { "$": "keyboard_state_selector", "alphabet": { "label": "!icon/voice|!code/-10065", "type": "function", "width": 0.15 } },
+    { "label": "action", "width": 0.12, "labelFlags": 1073741824 }
   ]
 ]

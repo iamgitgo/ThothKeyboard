@@ -103,6 +103,15 @@ class HermesSettingsActivity : Activity() {
         }
         col.addView(spinner)
 
+        // layout tweak 11-29: the second icon in the top strip (where the mic icon used to be)
+        col.addView(label("Top strip slot (second icon after Emoji)"))
+        val slots = ThothLayout.StripSlot.entries
+        val slotSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item, slots.map { it.title })
+            setSelection(slots.indexOf(HermesSettings.stripSlot(context)))
+        }
+        col.addView(slotSpinner)
+
         // ---- build D: my rewrite modes (name + instruction), stored on this phone only ----
         var customs = HermesSettings.customModes(this)
         val nameFields = mutableMapOf<String, EditText>()
@@ -221,6 +230,7 @@ class HermesSettingsActivity : Activity() {
             HermesSettings.setEndpoint(this, endpoint.text.toString())
             if (token.text.isNotBlank()) { HermesSettings.setToken(this, token.text.toString()); token.setText("") }
             HermesSettings.setDefaultMode(this, modes[spinner.selectedItemPosition])
+            HermesSettings.setStripSlot(this, slots[slotSpinner.selectedItemPosition])
             HermesSnippets.save(this, snippets.text.toString())
             HermesSettings.setPreviewBeforeReplace(this, preview.isChecked)
             HermesSettings.setShowPinyin(this, pinyin.isChecked)

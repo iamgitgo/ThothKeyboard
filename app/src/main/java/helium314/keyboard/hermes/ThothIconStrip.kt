@@ -27,6 +27,24 @@ class ThothIconStrip(context: Context, attrs: android.util.AttributeSet?) : Line
     private var aiBackground: GradientDrawable? = null
     private var aiAccent = 0
     private var aiOnAccent = 0
+    /** Layout tweak 11-29: what the second icon does (Settings > Top strip slot); read again every time the strip attaches. */
+    private var slot = ThothLayout.StripSlot.DEFAULT
+
+    private fun slotIcon(s: ThothLayout.StripSlot) = when (s) {
+        ThothLayout.StripSlot.CLIPBOARD -> helium314.keyboard.latin.R.drawable.thoth_ic_clipboard
+        ThothLayout.StripSlot.CAPTURE -> helium314.keyboard.latin.R.drawable.thoth_ic_capture
+        ThothLayout.StripSlot.TRANSLATE -> helium314.keyboard.latin.R.drawable.thoth_ic_translate
+        ThothLayout.StripSlot.SELECTION -> helium314.keyboard.latin.R.drawable.thoth_ic_selection
+        ThothLayout.StripSlot.REMIND -> helium314.keyboard.latin.R.drawable.thoth_ic_remind
+    }
+
+    /** Repaints the slot icon + names for [s] in place (same size, no layout change). */
+    fun applySlot(s: ThothLayout.StripSlot) {
+        slot = s
+        (views["slot"] as? ImageView)?.setImageResource(slotIcon(s))
+        views["slot"]?.contentDescription = s.description
+        if (Build.VERSION.SDK_INT >= 26) views["slot"]?.tooltipText = s.description
+    }
 
     init {
         orientation = HORIZONTAL
@@ -48,7 +66,7 @@ class ThothIconStrip(context: Context, attrs: android.util.AttributeSet?) : Line
     private fun iconRes(id: String) = when (id) {
         "tools" -> helium314.keyboard.latin.R.drawable.thoth_ic_tools
         "emoji" -> helium314.keyboard.latin.R.drawable.thoth_ic_emoji
-        "mic" -> helium314.keyboard.latin.R.drawable.thoth_ic_mic
+        "slot" -> slotIcon(slot)
         "snippets" -> helium314.keyboard.latin.R.drawable.thoth_ic_snippets
         "send" -> helium314.keyboard.latin.R.drawable.thoth_ic_send
         "menu" -> helium314.keyboard.latin.R.drawable.thoth_ic_more
@@ -105,7 +123,6 @@ class ThothIconStrip(context: Context, attrs: android.util.AttributeSet?) : Line
     /** AI (and the other net features) look dimmed in password / e-mail fields; taps still explain why. */
     fun setBlocked(blocked: Boolean, appOff: Boolean = false, micOff: Boolean = false) {
         views["ai"]?.alpha = if (blocked) 0.35f else 1f
-        views["mic"]?.alpha = if (micOff) 0.35f else 1f
         if (appOff != this.appOff) { this.appOff = appOff; setOffline(ThothPrivacy.isOffline()) }
     }
 
@@ -128,26 +145,11 @@ class ThothIconStrip(context: Context, attrs: android.util.AttributeSet?) : Line
         views["ai"]?.contentDescription = if (appOff && !offlineSwitch) ThothAppBlock.OFF_MESSAGE else ThothPrivacy.aiDescription(offline)
     }
 
-    /** v2c: the mic turns red and pulses while dictation is listening. */
-    private fun setListening(on: Boolean) {
-        val mic = views["mic"] as? ImageView ?: return
-        mic.animate().cancel()
-        mic.alpha = 1f
-        if (on) {
-            mic.setColorFilter(0xFFE53935.toInt())
-            mic.animate().alpha(0.35f).setDuration(600).withEndAction(object : Runnable {
-                override fun run() { mic.animate().alpha(if (mic.alpha < 0.6f) 1f else 0.35f).setDuration(600).withEndAction(this) }
-            }).start()
-        } else {
-            mic.clearColorFilter()
-            Settings.getValues().mColors.setColor(mic, ColorType.TOOL_BAR_KEY) // back to the normal icon colour
-        }
-    }
+    // (the dictation mic now lives only in the bottom row; its red active state is drawn by KeyboardView)
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        ThothVoice.stateListener = { post { setListening(it) } }
-        setListening(ThothVoice.isListening)
+        applySlot(HermesSettings.stripSlot(context))
         ThothPrivacy.attach(context)
         ThothPrivacy.stateListener = { post { setOffline(ThothPrivacy.isOffline()) } }
         setOffline(ThothPrivacy.isOffline())
@@ -159,8 +161,6 @@ class ThothIconStrip(context: Context, attrs: android.util.AttributeSet?) : Line
     }
 
     override fun onDetachedFromWindow() {
-        views["mic"]?.animate()?.cancel()
-        ThothVoice.stateListener = null
         ThothPrivacy.stateListener = null
         super.onDetachedFromWindow()
     }

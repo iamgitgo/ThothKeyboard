@@ -41,6 +41,15 @@ object HermesSettings {
     fun customModes(c: Context): List<CustomMode> = CustomModes.parse(prefs(c).getString("custom_modes", null))
     fun setCustomModes(c: Context, list: List<CustomMode>) = prefs(c).edit { putString("custom_modes", CustomModes.serialize(list)) }
 
+    /** Layout tweak 11-29: what the second strip icon does ("Top strip slot" setting). Runs the one-time migration first. */
+    fun stripSlot(c: Context): ThothLayout.StripSlot {
+        val p = prefs(c)
+        val edits = ThothLayout.slotMigrationEdits(p.getBoolean(ThothLayout.SLOT_MIGRATION_FLAG, false), p.getString(ThothLayout.SLOT_PREF, null))
+        if (edits.isNotEmpty()) p.edit { edits.forEach { (k, v) -> when (v) { is Boolean -> putBoolean(k, v); is String -> putString(k, v) } } }
+        return ThothLayout.StripSlot.fromId(p.getString(ThothLayout.SLOT_PREF, null))
+    }
+    fun setStripSlot(c: Context, s: ThothLayout.StripSlot) = prefs(c).edit { putString(ThothLayout.SLOT_PREF, s.id); putBoolean(ThothLayout.SLOT_MIGRATION_FLAG, true) }
+
     /** Pinned strip entries (built-in or custom). Same preference as [pinned]; old values keep working. */
     fun pinnedRefs(c: Context): List<ModeRef> {
         val p = prefs(c)
