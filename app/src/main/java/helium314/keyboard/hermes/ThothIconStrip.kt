@@ -103,14 +103,20 @@ class ThothIconStrip(context: Context, attrs: android.util.AttributeSet?) : Line
     )
 
     /** AI (and the other net features) look dimmed in password / e-mail fields; taps still explain why. */
-    fun setBlocked(blocked: Boolean) {
+    fun setBlocked(blocked: Boolean, appOff: Boolean = false, micOff: Boolean = false) {
         views["ai"]?.alpha = if (blocked) 0.35f else 1f
+        views["mic"]?.alpha = if (micOff) 0.35f else 1f
+        if (appOff != this.appOff) { this.appOff = appOff; setOffline(ThothPrivacy.isOffline()) }
     }
+
+    /** Thoth H: this app (or field) is on the banking / payment list: the AI pill reads "AI off" like the kill switch. */
+    private var appOff = false
 
     fun itemView(id: String): View? = views[id]
 
-    /** Kill switch state on the AI key: grey pill reading "AI off" + a slash-style dim icon while offline. */
-    fun setOffline(offline: Boolean) {
+    /** Kill switch state on the AI key: grey pill reading "AI off" + a slash-style dim icon while offline (or in a blocked app). */
+    fun setOffline(offlineSwitch: Boolean) {
+        val offline = offlineSwitch || appOff
         aiText?.text = ThothPrivacy.aiLabel(offline)
         aiBackground?.setColor(if (offline) OFFLINE_GREY else aiAccent)
         aiText?.setTextColor(if (offline) OFFLINE_TEXT else aiOnAccent)
@@ -119,7 +125,7 @@ class ThothIconStrip(context: Context, attrs: android.util.AttributeSet?) : Line
         // S26 check: "AI off" wrapped onto two lines. One line, no sparkle while offline, slightly smaller text.
         aiIcon?.visibility = if (offline) View.GONE else View.VISIBLE
         aiText?.apply { setSingleLine(true); maxLines = 1; textSize = if (offline) 13f else 15f }
-        views["ai"]?.contentDescription = ThothPrivacy.aiDescription(offline)
+        views["ai"]?.contentDescription = if (appOff && !offlineSwitch) ThothAppBlock.OFF_MESSAGE else ThothPrivacy.aiDescription(offline)
     }
 
     /** v2c: the mic turns red and pulses while dictation is listening. */

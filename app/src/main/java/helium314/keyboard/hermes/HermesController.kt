@@ -111,8 +111,16 @@ object HermesController {
         if (ThothOcr.peek() != null && !scanAutoShown) main.postDelayed({ if (showPendingScan()) scanAutoShown = true }, 700)
     }
 
-    fun isBlocked(ime: LatinIME): Boolean =
-        ime.currentInputEditorInfo?.let { HermesClient.isBlockedInputType(it.inputType) } ?: true
+    /** Thoth H: why AI is off here (password type, banking/payment app, payment-looking field), or null when allowed. */
+    fun blockReason(ime: LatinIME): String? {
+        val info = ime.currentInputEditorInfo ?: return HermesErrors.BLOCKED
+        if (HermesClient.isBlockedInputType(info.inputType)) return HermesErrors.BLOCKED
+        return ThothAppBlock.reason(ThothPrivacy.settings(), info.packageName, info.hintText, info.label, info.privateImeOptions)
+    }
+
+    fun isBlocked(ime: LatinIME): Boolean = blockReason(ime) != null
+
+    private fun blockedMsg(ime: LatinIME) = blockReason(ime) ?: HermesErrors.BLOCKED
 
     fun dismiss() {
         main.removeCallbacksAndMessages(null)
@@ -146,7 +154,7 @@ object HermesController {
         page = start; home = start
         armed = null
         profile = AppProfile.forPackage(ime.currentInputEditorInfo?.packageName)
-        if (isBlocked(ime)) { statusText = HermesErrors.BLOCKED; showPopup(view, ime, connection, false); return }
+        if (isBlocked(ime)) { statusText = blockedMsg(ime); showPopup(view, ime, connection, false); return }
         if (ThothPrivacy.isOffline() && (start == Page.MAIN || start == Page.SEND)) { // kill switch: AI + Send rows are network only
             statusText = ThothPrivacy.OFFLINE_MESSAGE; showPopup(view, ime, connection, false); return
         }
@@ -336,6 +344,7 @@ object HermesController {
                 add("Ask Isha \u2728", accent = true) { openVoice(view) } // v2c: sparkle name, never confused with the dictation mic
                 add("Translate copied", tool = true) { translateCopied(view, ime, connection) }
                 add(spanishToggleLabel(view, ime), accent = spanishOn(view, ime)) { toggleSpanish(view, ime, connection) }
+                add("Block AI in this app", tool = true) { blockThisApp(view, ime) } // Thoth H: undo it in the Privacy screen
                 add(cleanToggleLabel(view), accent = HermesSettings.dictateClean(view.context)) { toggleClean(view, ime, connection) }
                 add("Mac clips", tool = true) { fetchMacClips(view, ime, connection) }
                 add("Send to Mac", tool = true) { sendToMac(view, ime, connection) }
@@ -590,6 +599,16 @@ object HermesController {
         setBusy(false, statusText)
     }
 
+    /** Thoth H: adds the current app (package name only) to the AI-off list; the row closes and shows the off state. */
+    private fun blockThisApp(view: View, ime: LatinIME) {
+        val s = ThothPrivacy.settings(); val pkg = pkgOf(ime)
+        if (s == null || pkg.isNullOrBlank()) { setBusy(false, "Can't tell which app this is"); return }
+        ThothAppBlock.add(s, pkg)
+        android.widget.Toast.makeText(view.context, "${ThothAppBlock.OFF_MESSAGE}. Undo: Thoth app > Network privacy", android.widget.Toast.LENGTH_LONG).show()
+        dismiss()
+        ime.refreshAiKey()
+    }
+
     /** "Translate copied text": reads the phone clipboard ONLY because the user tapped this chip; result is read-only (Copy / Reply draft). */
     private fun translateCopied(view: View, ime: LatinIME, connection: RichInputConnection) =
         run(view, ime, connection, ModeRef.Builtin(HermesMode.TRANSLATE_EN), copiedOnly = true)
@@ -655,7 +674,7 @@ object HermesController {
             return
         }
         if (offlineBlock()) return
-        if (isBlocked(ime)) { setBusy(false, HermesErrors.BLOCKED); return }
+        if (isBlocked(ime)) { setBusy(false, blockedMsg(ime)); return }
         val helper = mode.builtin?.takeIf { ThothWrite.isHelper(it) }
         var apply = ThothWrite.Apply.REPLACE
         var read = if (copiedOnly || helper != null) null else readText(ime, connection)
@@ -1112,14 +1131,14 @@ object HermesController {
     }
 
     private fun sendTo(view: View, ime: LatinIME, connection: RichInputConnection, target: HermesMac.Target) {
-        if (isBlocked(ime)) { setBusy(false, "Off in password / e-mail fields"); return }
+        if (isBlocked(ime)) { setBusy(false, blockedMsg(ime)); return }
         val text = textForSend(view, ime, connection)
         if (text.isNullOrBlank()) { setBusy(false, "Nothing to send \u2014 type or select text first"); return }
         netTask(view, "Sending\u2026") { ep, tk -> HermesMac.send(ep, tk, target, text) }
     }
 
     private fun sendToMac(view: View, ime: LatinIME, connection: RichInputConnection) {
-        if (isBlocked(ime)) { setBusy(false, "Off in password / e-mail fields"); return }
+        if (isBlocked(ime)) { setBusy(false, blockedMsg(ime)); return }
         val text = textForSend(view, ime, connection)
         if (text.isNullOrBlank()) { setBusy(false, "Nothing to send \u2014 type, select or copy text first"); return }
         netTask(view, "Sending to Mac\u2026") { ep, tk -> HermesMac.sendToMac(ep, tk, text) }
@@ -1201,7 +1220,7 @@ object HermesController {
 
     // ---- 12 capture with tags ----
     private fun captureSave(view: View, ime: LatinIME, connection: RichInputConnection) {
-        if (isBlocked(ime)) { setBusy(false, "Off in password / e-mail fields"); return }
+        if (isBlocked(ime)) { setBusy(false, blockedMsg(ime)); return }
         val text = textForSend(view, ime, connection)
         if (text.isNullOrBlank()) { setBusy(false, "Nothing to save \u2014 type or select text first"); return }
         val tags = ThothVault.cleanTags(capTags, text)
@@ -1211,7 +1230,7 @@ object HermesController {
     // ---- 13 remind me: parse on the Mac, show what and when, create only after "Set reminder" ----
     private fun remindParse(view: View, ime: LatinIME, connection: RichInputConnection) {
         if (busy) return
-        if (isBlocked(ime)) { setBusy(false, "Off in password / e-mail fields"); return }
+        if (isBlocked(ime)) { setBusy(false, blockedMsg(ime)); return }
         val text = readText(ime, connection)?.first?.trim()?.take(400)
         if (text.isNullOrBlank()) { setBusy(false, "Type e.g.  remind me 5pm call Rahul  then tap Remind me"); return }
         if (offlineBlock()) return
@@ -1269,7 +1288,7 @@ object HermesController {
 
     private fun projectNote(view: View, ime: LatinIME, connection: RichInputConnection, p: ThothVault.Project) {
         if (busy) return
-        if (isBlocked(ime)) { setBusy(false, "Off in password / e-mail fields"); return }
+        if (isBlocked(ime)) { setBusy(false, blockedMsg(ime)); return }
         val text = textForSend(view, ime, connection)
         if (text.isNullOrBlank()) { setBusy(false, "Nothing to add \u2014 type or select text first"); return }
         if (armed != "proj:" + p.id) { // first tap only arms: a second tap on the same project writes the line
@@ -1287,7 +1306,7 @@ object HermesController {
     // ---- 15 find a note and insert its [[link]] ----
     private fun findNote(view: View, ime: LatinIME, connection: RichInputConnection) {
         if (busy) return
-        if (isBlocked(ime)) { setBusy(false, "Off in password / e-mail fields"); return }
+        if (isBlocked(ime)) { setBusy(false, blockedMsg(ime)); return }
         connection.finishComposingText()
         val sel = connection.getSelectedText(0)?.toString()
         val before = connection.getTextBeforeCursor(120, 0)?.toString().orEmpty()
@@ -1358,7 +1377,7 @@ object HermesController {
 
     // ---- 17 photo / screenshot to text ----
     private fun startScan(view: View, ime: LatinIME) {
-        if (isBlocked(ime)) { setBusy(false, "Off in password / e-mail fields"); return }
+        if (isBlocked(ime)) { setBusy(false, blockedMsg(ime)); return }
         if (offlineBlock()) return
         endpointOrNull(view) ?: return
         val i = android.content.Intent(view.context, ThothOcrActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -1412,7 +1431,7 @@ object HermesController {
     private fun voiceNote(view: View, ime: LatinIME, connection: RichInputConnection) {
         if (ThothVoiceNote.isActive) { if (ThothVoiceNote.isRecording) ThothVoiceNote.stop(); return }
         if (busy) return
-        if (isBlocked(ime)) { setBusy(false, "Off in password / e-mail fields"); return }
+        if (isBlocked(ime)) { setBusy(false, blockedMsg(ime)); return }
         if (offlineBlock()) return
         val (ep, tk) = endpointOrNull(view) ?: return
         if (android.os.Build.VERSION.SDK_INT >= 23 && ime.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {

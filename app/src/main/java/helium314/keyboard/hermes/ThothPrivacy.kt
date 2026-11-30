@@ -123,6 +123,34 @@ object ThothPrivacy {
         }
     }
 
+    // ---- Thoth H: privacy extras. Settings live in the same store; the count is ONE number per day, never content ----
+    /** The store for masking / app-block settings (null before [attach]: callers then use safe defaults). */
+    fun settings(): Store? = store
+
+    private const val KEY_MASK_DAY = "mask_day"
+    private const val KEY_MASK_COUNT = "mask_count"
+
+    /** Adds [n] to today's "masked items" count (a number only). */
+    fun addMasked(n: Int) {
+        val s = store ?: return
+        if (n <= 0) return
+        synchronized(lock) {
+            val day = today()
+            val cur = if (s.get(KEY_MASK_DAY) == day) s.get(KEY_MASK_COUNT)?.toIntOrNull() ?: 0 else 0
+            s.put(mapOf(KEY_MASK_DAY to day, KEY_MASK_COUNT to (cur + n).toString()))
+        }
+    }
+
+    fun maskedToday(): Int {
+        val s = store ?: return 0
+        synchronized(lock) {
+            if (s.get(KEY_MASK_DAY) != today()) return 0
+            return s.get(KEY_MASK_COUNT)?.toIntOrNull() ?: 0
+        }
+    }
+
+    fun maskedLine(): String = "Masked ${maskedToday()} ${if (maskedToday() == 1) "item" else "items"} today"
+
     /** Host only: no scheme, port, path, query or credentials. Blank / unparsable = [NOT_SET]. */
     fun hostOf(endpoint: String): String {
         val e = endpoint.trim()

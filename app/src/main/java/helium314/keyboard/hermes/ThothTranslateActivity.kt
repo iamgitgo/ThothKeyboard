@@ -72,6 +72,8 @@ class ThothTranslateActivity : Activity() {
 
     private fun translate() {
         result = null; replyDraft = null; replyBack = null; error = null
+        // Thoth H: text selected inside a banking / payment app is never sent anywhere
+        if (ThothAppBlock.isBankPackage(ThothTranslate.packageFromReferrer(referrer?.toString()), ThothPrivacy.settings())) { error = ThothAppBlock.OFF_MESSAGE; render(); return }
         if (ThothPrivacy.isOffline()) { error = ThothPrivacy.OFFLINE_MESSAGE; render(); return } // kill switch first: nothing opens
         val endpoint = HermesSettings.endpoint(this); val token = HermesSettings.token(this)
         if (endpoint.isBlank() || token.isNullOrBlank()) { error = "Set endpoint + token in the Thoth Keyboard app"; render(); return }
@@ -94,6 +96,7 @@ class ThothTranslateActivity : Activity() {
 
     private fun replyDraftNow() {
         val endpoint = HermesSettings.endpoint(this); val token = HermesSettings.token(this) ?: return
+        if (ThothAppBlock.isBankPackage(ThothTranslate.packageFromReferrer(referrer?.toString()), ThothPrivacy.settings())) { error = ThothAppBlock.OFF_MESSAGE; render(); return }
         if (ThothPrivacy.isOffline()) { error = ThothPrivacy.OFFLINE_MESSAGE; render(); return }
         val c = HermesCall(); call?.cancel(); call = c
         busyText = "Writing a reply\u2026"; error = null; render()

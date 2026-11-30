@@ -93,7 +93,16 @@ object HermesClient {
         return kotlinx.serialization.json.JsonObject(m).toString()
     }
 
-    fun rewrite(endpoint: String, token: String, text: String, mode: ModeRef, call: HermesCall? = null): String {
+    /**
+     * Thoth H: EVERY AI text call passes here. Sensitive-looking numbers are swapped for placeholders before the text
+     * leaves the phone and put back in the answer; if the model drops/alters one, nothing is returned (original kept).
+     */
+    fun rewrite(endpoint: String, token: String, text: String, mode: ModeRef, call: HermesCall? = null): String =
+        ThothMask.roundTrip(text, mode.builtin, ThothMask.enabled(ThothPrivacy.settings()), { n -> ThothPrivacy.addMasked(n) }) { masked ->
+            rewriteRaw(endpoint, token, masked, mode, call)
+        }
+
+    private fun rewriteRaw(endpoint: String, token: String, text: String, mode: ModeRef, call: HermesCall? = null): String {
         if (endpoint.isBlank() || token.isBlank()) throw HermesException("Set endpoint + token in the Thoth Keyboard app")
         val priv = ThothPrivacy.begin(ThothPrivacy.Feature.AI_REWRITE) // kill switch gate + today's count (no text)
         val conn = try {

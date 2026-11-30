@@ -112,6 +112,10 @@ object ThothVoice {
             toast(ime, "Voice typing is off in password fields"); return
         }
         ThothPrivacy.attach(ime)
+        // Thoth H: no dictation in banking / payment apps or payment fields unless Amit overrode this one app
+        if (ThothAppBlock.micBlocked(ThothPrivacy.settings(), info.packageName, info.hintText, info.label, info.privateImeOptions)) {
+            toast(ime, ThothAppBlock.MIC_OFF_MESSAGE); return
+        }
         if (ThothPrivacy.isOffline()) { toast(ime, ThothPrivacy.OFFLINE_MESSAGE); return } // kill switch: no mic, no recogniser, no voice-keyboard fallback
         if (Build.VERSION.SDK_INT >= 23 && ime.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             openPermissionScreen(ime); return

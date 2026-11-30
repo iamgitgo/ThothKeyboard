@@ -141,6 +141,11 @@ public final class InputAttributes {
         return InputType.TYPE_NULL == mInputType;
     }
 
+    /** Thoth H: the field's declared hint / label / package (never its content). */
+    public EditorInfo getEditorInfo() {
+        return mEditorInfo;
+    }
+
     public boolean isSameInputType(final EditorInfo editorInfo) {
         return editorInfo.inputType == mInputType && mEditorInfo != null
                 && (mEditorInfo.imeOptions & EditorInfo.IME_FLAG_FORCE_ASCII) == (editorInfo.imeOptions & EditorInfo.IME_FLAG_FORCE_ASCII);

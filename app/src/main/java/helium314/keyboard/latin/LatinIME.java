@@ -118,6 +118,12 @@ public class LatinIME extends InputMethodService implements
     // TODO: Move these {@link View}s to {@link KeyboardSwitcher}.
     private SuggestionStripView mSuggestionStripView;
 
+    /** Thoth H: repaint the AI key / mic state after the AI-off app list changed. */
+    public void refreshAiKey() {
+        if (mSuggestionStripView != null) mSuggestionStripView.updateAiKey();
+    }
+
+
     private RichInputMethodManager mRichImm;
     final KeyboardSwitcher mKeyboardSwitcher;
     private final SubtypeState mSubtypeState = new SubtypeState((InputMethodSubtype subtype) -> { switchToSubtype(subtype); return Unit.INSTANCE; });

@@ -515,8 +515,16 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
 
     /** KeyboardHermes: grey out the AI key in password / e-mail fields */
     fun updateAiKey() {
-        val blocked = helium314.keyboard.hermes.HermesClient.isBlockedInputType(Settings.getValues().mInputAttributes.mInputType)
-        thothStrip.setBlocked(blocked)
+        val attrs = Settings.getValues().mInputAttributes
+        val typeBlocked = helium314.keyboard.hermes.HermesClient.isBlockedInputType(attrs.mInputType)
+        // Thoth H: banking / payment apps and payment-looking fields (package + declared hint only, never typed text)
+        val ei = attrs.editorInfo
+        val s = helium314.keyboard.hermes.ThothPrivacy.settings()
+        val pkg = attrs.mTargetApplicationPackageName
+        val appOff = helium314.keyboard.hermes.ThothAppBlock.reason(s, pkg, ei?.hintText, ei?.label, ei?.privateImeOptions) != null
+        val micOff = helium314.keyboard.hermes.ThothAppBlock.micBlocked(s, pkg, ei?.hintText, ei?.label, ei?.privateImeOptions)
+        val blocked = typeBlocked || appOff
+        thothStrip.setBlocked(blocked, appOff && !typeBlocked, micOff)
         listOf(toolbar, pinnedKeys).forEach { group ->
             group.findViewWithTag<View>(ToolbarKey.AI)?.let { it.alpha = if (blocked) 0.3f else 1f }
         }
