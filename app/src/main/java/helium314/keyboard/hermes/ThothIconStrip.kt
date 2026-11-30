@@ -123,6 +123,7 @@ class ThothIconStrip(context: Context, attrs: android.util.AttributeSet?) : Line
     /** AI (and the other net features) look dimmed in password / e-mail fields; taps still explain why. */
     fun setBlocked(blocked: Boolean, appOff: Boolean = false, micOff: Boolean = false) {
         views["ai"]?.alpha = if (blocked) 0.35f else 1f
+        applySlot(HermesSettings.stripSlot(context)) // runs on every field start, so a changed Top strip slot shows at once
         if (appOff != this.appOff) { this.appOff = appOff; setOffline(ThothPrivacy.isOffline()) }
     }
 
