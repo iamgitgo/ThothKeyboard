@@ -79,19 +79,27 @@ class ThothLetterActivity : Activity() {
 
         // ---- per letter ----
         col.addView(text("Letters", 17f, dp(14)))
-        col.addView(text("Untick a letter to give it back its normal hold (accent popup). Letters with no items assigned are greyed.", 12.5f))
+        col.addView(text("Tap a letter to switch its feature hold off (it gets its normal accent popup back); tap again to switch it on. Blue = on, grey = off, faint = nothing assigned.", 12.5f))
         val raw = HermesSettings.commandConfig(this)
-        var row: LinearLayout? = null
+        // one chip per letter: blue = feature hold ON, grey = switched off (normal accent hold), faint = nothing assigned
         ThothCommand.ROWS.forEach { letters ->
-            row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(2), 0, 0) }
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(3), 0, 0) }
             letters.forEach { ch ->
                 val has = ThothCommand.isActive(raw, ch)
-                row!!.addView(CheckBox(this).apply {
-                    text = ch.toString(); textSize = 15f; tag = "letter_$ch"; isChecked = ch !in s.offLetters; isEnabled = has
-                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                    setOnCheckedChangeListener { _, on ->
+                val on = ch !in s.offLetters
+                row.addView(TextView(this).apply {
+                    text = ch.toString(); textSize = 17f; gravity = Gravity.CENTER; tag = "letter_$ch"
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    setTextColor(if (!has) 0x66FFFFFF else if (on) 0xFFFFFFFF.toInt() else 0xFFBBBBBB.toInt())
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        cornerRadius = dp(8).toFloat()
+                        setColor(if (!has) 0x22888888 else if (on) 0xFF3B7DDD.toInt() else 0xFF4A4A4A.toInt())
+                    }
+                    contentDescription = "$ch: " + if (!has) "nothing assigned" else if (on) "feature hold on" else "feature hold off"
+                    layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply { setMargins(dp(2), 0, dp(2), 0) }
+                    if (has) setOnClickListener {
                         val cur = HermesSettings.letterSettings(context).offLetters
-                        HermesSettings.setLetterOff(context, if (on) cur - ch else cur + ch); apply()
+                        HermesSettings.setLetterOff(context, if (ch in cur) cur - ch else cur + ch); apply(); render()
                     }
                 })
             }
