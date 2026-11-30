@@ -70,6 +70,10 @@ class HermesSettingsActivity : Activity() {
         val tryField = EditText(this).apply { hint = "Try the keyboard here"; setSingleLine() }
         col.addView(tryField)
 
+        col.addView(Button(this).apply { // Thoth G
+            text = "Typing (folders, shortcuts, smart dates, slide, selection row, clipboard)"
+            setOnClickListener { startActivity(android.content.Intent(context, ThothTypingActivity::class.java)) }
+        })
         col.addView(Button(this).apply {
             text = "Network privacy + offline switch"
             setOnClickListener { startActivity(android.content.Intent(context, ThothPrivacyActivity::class.java)) }

@@ -201,6 +201,14 @@ class ClipboardDao private constructor(private val db: Database) {
         delete(toRemove)
     }
 
+    /** Thoth G: removes one UNPINNED entry (auto-clear of sensitive clips); pinned entries are never touched. */
+    fun removeUnpinnedById(id: Long) = synchronized(this) {
+        val idx = cache.indexOfFirst { it.id == id }
+        if (idx < 0 || cache[idx].isPinned) return@synchronized
+        delete(listOf(cache[idx]))
+        listener?.onClipsRemoved(idx, 1)
+    }
+
     fun clearNonPinned() {
         val indicesToRemove = mutableListOf<Int>()
         cache.forEachIndexed { idx, clip ->

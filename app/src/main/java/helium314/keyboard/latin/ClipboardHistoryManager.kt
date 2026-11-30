@@ -82,6 +82,8 @@ class ClipboardHistoryManager(
             val content = clipItem.coerceToText(latinIME)
             if (TextUtils.isEmpty(content)) return
             clipboardDao?.addClip(timeStamp, false, content.toString())
+            // Thoth G: sensitive copies (OS flag / password manager) are wiped after 60 s unless pinned
+            helium314.keyboard.hermes.ThothClip.onTextClip(latinIME, content.toString(), ClipboardManagerCompat.getClipSensitivity(description))
         } else if (maySaveFromUri(clipItem.uri, latinIME)) {
             clipboardDao?.addClipUri(timeStamp, false, clipItem.uri, description, latinIME)
         }
@@ -161,7 +163,10 @@ class ClipboardHistoryManager(
 
     // We do not want to update history while user is visualizing it, so we check retention only
     // when history is about to be shown
-    fun prepareClipboardHistory() = clipboardDao?.clearOldClips(true)
+    fun prepareClipboardHistory() {
+        helium314.keyboard.hermes.ThothClip.sweep(latinIME) // Thoth G: expired sensitive items go before the list is shown
+        clipboardDao?.clearOldClips(true)
+    }
 
     fun getHistorySize() = clipboardDao?.count() ?: 0
 

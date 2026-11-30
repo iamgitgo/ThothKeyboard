@@ -1127,6 +1127,27 @@ public final class InputLogic {
             final LatinIME.UIHandler handler) {
         final int codePoint = event.getCodePoint();
         final SettingsValues settingsValues = inputTransaction.getSettingsValues();
+        // Thoth G: text shortcuts. "addr;" or "addr " expands in place (never in password / e-mail fields, never learned as a word).
+        if (helium314.keyboard.hermes.ThothTyping.isShortcutTrigger(codePoint) && !mWordComposer.isCursorFrontOrMiddleOfComposingWord()) {
+            final boolean composingNow = mWordComposer.isComposingWord();
+            final String word = composingNow ? mWordComposer.getTypedWord()
+                    : helium314.keyboard.hermes.ThothTyping.wordBefore(mConnection.getTextBeforeCursor(24, 0));
+            final String expansion = word.isEmpty() ? null
+                    : helium314.keyboard.hermes.ThothTyping.shortcutFor(word, settingsValues.mInputAttributes.mInputType);
+            if (expansion != null) {
+                if (composingNow) {
+                    mConnection.commitText(expansion, 1); // replaces the composing word
+                    resetComposingState(true);
+                } else {
+                    mConnection.deleteTextBeforeCursor(word.length());
+                    mConnection.commitText(expansion, 1);
+                }
+                if (codePoint == Constants.CODE_SPACE) mConnection.commitCodePoint(codePoint); // ';' is consumed, space is kept
+                mSpaceState = SpaceState.NONE;
+                inputTransaction.setRequiresUpdateSuggestions();
+                return;
+            }
+        }
         final boolean wasComposingWord = mWordComposer.isComposingWord();
         // We avoid sending spaces in languages without spaces if we were composing.
         final boolean shouldAvoidSendingCode = Constants.CODE_SPACE == codePoint

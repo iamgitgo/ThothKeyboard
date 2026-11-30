@@ -123,22 +123,47 @@ object HermesTools {
 object HermesSnippets {
     private const val PREFS = "hermes_snippets"
     private const val KEY = "text"
-    const val DEFAULT = "Thanks | Thanks so much, I really appreciate it!\n" +
+    const val DEFAULT = "## Personal\n" +
+        "Thanks | Thanks so much, I really appreciate it!\n" +
         "On my way | On my way, will be there in {minutes} minutes.\n" +
         "Meeting | Hi {name}, can we meet on {day} at {time}? Let me know what works.\n" +
+        "Sign off | Thanks and regards,\\n{name}\n" +
+        "## Suppliers\n" +
         "Follow up | Hi {name}, just following up on {topic}. Any update?\n" +
-        "Sign off | Thanks and regards,\\n{name}\n"
+        "Price request | Hi {name}, could you send your best price for {qty} pieces? Please include MOQ and lead time. Thanks, {date}.\n" +
+        "Sample request | Hi {name}, we'd like a sample of this item before ordering {qty}. Please share cost and shipping time.\n" +
+        "## Brand\n" +
+        "Brand intro | Hi {name}, thanks for your interest. We'll get back to you by {date} {time}.\n"
 
-    data class Snippet(val name: String, val body: String)
+    /** [folder] = the `## Name` header above the snippet in the list ("" = no folder). */
+    data class Snippet(val name: String, val body: String, val folder: String = "")
 
     fun raw(c: Context): String = c.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, DEFAULT) ?: DEFAULT
     fun save(c: Context, text: String) = c.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putString(KEY, text) }
 
-    fun list(c: Context): List<Snippet> = raw(c).lines().mapNotNull { line ->
-        val i = line.indexOf('|')
-        if (i < 1) null else Snippet(line.substring(0, i).trim(), line.substring(i + 1).trim().replace("\\n", "\n"))
-            .takeIf { it.name.isNotEmpty() && it.body.isNotEmpty() }
+    fun list(c: Context): List<Snippet> = parse(raw(c))
+
+    /** Thoth G: `## Suppliers` starts a folder; every snippet line below it belongs to that folder until the next header. */
+    fun parse(text: String): List<Snippet> {
+        var folder = ""
+        val out = ArrayList<Snippet>()
+        for (line in text.lines()) {
+            ThothSnippetText.folderOf(line)?.let { folder = it; continue }
+            val i = line.indexOf('|')
+            if (i < 1) continue
+            val s = Snippet(line.substring(0, i).trim(), line.substring(i + 1).trim().replace("\\n", "\n"), folder)
+            if (s.name.isNotEmpty() && s.body.isNotEmpty()) out.add(s)
+        }
+        return out
     }
+
+    /** Folder names in list order (empty when the list has no `##` headers). */
+    fun folders(all: List<Snippet>): List<String> = all.map { it.folder }.filter { it.isNotEmpty() }.distinct()
+
+    /** Adds Suppliers / Brand / Personal starter folders at the end, unless the list already has folders. */
+    fun withStarterFolders(current: String): String =
+        if (current.lines().any { ThothSnippetText.folderOf(it) != null }) current
+        else current.trimEnd() + "\n" + ThothSnippetText.STARTER_FOLDERS
 
     private val BLANK = Regex("""\{[^{}\n]{1,30}\}""")
 

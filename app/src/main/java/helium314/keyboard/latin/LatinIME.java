@@ -776,6 +776,7 @@ public class LatinIME extends InputMethodService implements
         helium314.keyboard.hermes.SeedDictionary.INSTANCE.importOnce(this);
         helium314.keyboard.hermes.MyWords.INSTANCE.init(this);
         helium314.keyboard.hermes.ThothLang.INSTANCE.init(this);
+        helium314.keyboard.hermes.ThothTyping.INSTANCE.init(this); // Thoth G: typing comfort switches + clipboard sweep
         helium314.keyboard.hermes.ThothVoice.INSTANCE.restoreBeepIfStale(this); // v2f: never leave the notification stream muted after a crash
 
         setGestureDataGatheringMode(editorInfo, restarting);
@@ -970,6 +971,8 @@ public class LatinIME extends InputMethodService implements
     public void onUpdateSelection(int oldSelStart, int oldSelEnd, int newSelStart, int newSelEnd,
                                   int composingSpanStart, int composingSpanEnd) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, composingSpanStart, composingSpanEnd);
+        // Thoth G: smart-date chip + selection helper row follow the cursor / selection (all on device)
+        helium314.keyboard.hermes.HermesController.INSTANCE.onSelectionChanged(this, mInputLogic.mConnection, newSelStart, newSelEnd);
         if (DebugFlags.DEBUG_ENABLED) {
             Log.i(TAG, "onUpdateSelection: oss=" + oldSelStart + ", ose=" + oldSelEnd
                     + ", nss=" + newSelStart + ", nse=" + newSelEnd

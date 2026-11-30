@@ -766,8 +766,9 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
     private boolean isSwiper(final int code) {
         final SettingsValues sv = Settings.getValues();
         return switch (code) {
-            case Constants.CODE_SPACE -> sv.mSpaceSwipeHorizontal != KeyboardActionListener.SwipeAction.NONE
-                    || sv.mSpaceSwipeVertical != KeyboardActionListener.SwipeAction.NONE;
+            case Constants.CODE_SPACE -> helium314.keyboard.hermes.ThothTyping.spaceSlideOn() // Thoth G: Typing settings switch
+                    && (sv.mSpaceSwipeHorizontal != KeyboardActionListener.SwipeAction.NONE
+                    || sv.mSpaceSwipeVertical != KeyboardActionListener.SwipeAction.NONE);
             case KeyCode.DELETE -> sv.mDeleteSwipe > 0;
             default -> false;
         };
@@ -950,6 +951,14 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         if (code == Constants.CODE_SPACE) {
             int dX = x - mStartX;
             int dY = y - mStartY;
+
+            // Thoth G: dead zone. A finger that only wobbles (under SLOP_DP) is not a slide yet, so the long-press
+            // language toggle keeps its timer; once the slide starts the timers are cancelled as before.
+            if (!mInHorizontalSwipe && !mInVerticalSwipe
+                    && !helium314.keyboard.hermes.ThothSlide.INSTANCE.slideStarted(dX, dY,
+                        helium314.keyboard.hermes.ThothSlide.INSTANCE.dpToPx(helium314.keyboard.hermes.ThothSlide.SLOP_DP, Resources.getSystem().getDisplayMetrics().density))) {
+                return;
+            }
 
             // Touchpad mode
             mTouchpadHandler.enableTouchpadMove(x, y, sListener);

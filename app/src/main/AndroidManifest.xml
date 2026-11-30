@@ -74,6 +74,12 @@ SPDX-License-Identifier: Apache-2.0 AND GPL-3.0-only
                 android:theme="@android:style/Theme.DeviceDefault.DayNight"
                 android:exported="false" />
 
+        <!-- Thoth G: Typing settings (snippet folders, shortcuts, smart dates, space slide, selection row, undo/redo, clipboard) -->
+        <activity android:name="helium314.keyboard.hermes.ThothTypingActivity"
+                android:label="Typing"
+                android:theme="@android:style/Theme.DeviceDefault.DayNight"
+                android:exported="false" />
+
         <!-- Thoth S: selection-menu entry "Translate with Thoth" in other apps. Read-only (no result is returned), shows a bottom sheet. -->
         <activity android:name="helium314.keyboard.hermes.ThothTranslateActivity"
                 android:label="Translate with Thoth"

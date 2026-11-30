@@ -31,7 +31,14 @@ object HermesController {
 
     // Thoth E: WRITE / TRANS / EXPLAIN = the grouped writing helpers under More; TONE = the formal-to-casual slider
     // Thoth F: VAULT = Hermes + Obsidian page (Capture, Remind, Project note, Find note, Dates, Photo to text, Voice note)
-    private enum class Page { MAIN, MORE, TOOLS, SNIPPETS, BLANKS, SEND, SHORTCUTS, MAC, CLIPS, OVERFLOW, WRITE, TRANS, EXPLAIN, TONE, VAULT, CAPTURE, PROJECTS, DATES, VNOTE }
+    private enum class Page { MAIN, MORE, TOOLS, SNIPPETS, BLANKS, SEND, SHORTCUTS, MAC, CLIPS, OVERFLOW, WRITE, TRANS, EXPLAIN, TONE, VAULT, CAPTURE, PROJECTS, DATES, VNOTE, EDIT }
+
+    // Thoth G state (memory only): snippet folder chip, {date}/{time} values still to tap through, selection helper row
+    private var snippetFolder: String? = null           // null = All
+    private val prefilled = ArrayDeque<String>()
+    private var editAuto = false                        // helper row was opened by a selection (closes when the selection goes)
+    private var editClosedFor: Pair<Int, Int>? = null   // selection the user closed the row for: do not reopen for the same one
+    private var lastSelHasText = false
 
     // Thoth F state (memory only, never logged, never saved)
     private val capTags = LinkedHashSet<String>()
@@ -94,6 +101,7 @@ object HermesController {
 
     /** called when the user switches to another text field / the keyboard is hidden */
     fun onFieldChanged() {
+        ThothDateChips.hide(); editAuto = false; editClosedFor = null; lastSelHasText = false; prefilled.clear() // Thoth G
         ThothVoice.cancel() // v2c: dictation never carries over to another field
         ThothVoiceNote.cancel() // Thoth F: a voice note never carries over to another field either
         dismiss()
@@ -168,6 +176,57 @@ object HermesController {
         else -> null
     }
 
+    // ---------------- Thoth G: selection helper row + smart-date chip follow the cursor ----------------
+
+    /** Called from LatinIME.onUpdateSelection: shows the helper row when text gets selected, hides it when the selection goes. */
+    fun onSelectionChanged(ime: LatinIME, connection: RichInputConnection, start: Int, end: Int) {
+        ThothDateChips.schedule(ime, connection)
+        val has = start != end
+        if (!ThothTyping.on(ThothTyping.Opt.SELECTION_ROW)) {
+            if (editAuto && popup != null && page == Page.EDIT) dismiss()
+            editAuto = false; return
+        }
+        if (has) {
+            val sel = minOf(start, end) to maxOf(start, end)
+            if (popup == null && anchor?.get() != null && ime.isInputViewShown && !isBlocked(ime) && editClosedFor != sel) {
+                editAuto = true; ThothDateChips.hide(); open(ime, connection, Page.EDIT)
+            }
+        } else {
+            editClosedFor = null
+            if (editAuto && popup != null && page == Page.EDIT) dismiss()
+            editAuto = false
+        }
+        lastSelHasText = has
+    }
+
+    private fun rememberEditClose(connection: RichInputConnection) {
+        if (connection.hasSelection()) editClosedFor = minOf(connection.expectedSelectionStart, connection.expectedSelectionEnd) to
+            maxOf(connection.expectedSelectionStart, connection.expectedSelectionEnd)
+        editAuto = false
+    }
+
+    /** A normal keyboard code (select word / all, cut, copy, paste, undo, redo) that keeps our row open. */
+    private fun editKey(ime: LatinIME, code: Int, done: String) {
+        ime.onCodeInput(code, helium314.keyboard.latin.common.Constants.SUGGESTION_STRIP_COORDINATE,
+            helium314.keyboard.latin.common.Constants.SUGGESTION_STRIP_COORDINATE, false)
+        statusText = done; status?.text = done
+    }
+
+    /** Selects the whole line(s) the cursor or selection sits in. */
+    private fun selectLine(connection: RichInputConnection) {
+        connection.finishComposingText()
+        val s = minOf(connection.expectedSelectionStart, connection.expectedSelectionEnd)
+        val e = maxOf(connection.expectedSelectionStart, connection.expectedSelectionEnd)
+        if (s < 0) return
+        val before = connection.getTextBeforeCursor(2000, 0) ?: ""
+        val ic = lastIme?.get()?.currentInputConnection
+        // text after the END of the selection (the cursor-based call returns the text after the selection already)
+        val after = ic?.getTextAfterCursor(2000, 0) ?: connection.getTextAfterCursor(2000, 0) ?: ""
+        val (back, fwd) = ThothSelect.lineAround(before, after)
+        connection.setSelection(s + back, e + fwd)
+        statusText = "Line selected"; status?.text = statusText
+    }
+
     /** Runs a normal keyboard code (Settings, Clipboard) from a chip, after closing our row. */
     private fun sendCode(ime: LatinIME, code: Int) {
         dismiss()
@@ -208,7 +267,7 @@ object HermesController {
         // v2b: the close button stays pinned at the right end (the icon strip, and with it the AI toggle, is covered while the row is open)
         val close = chip(view, "\u2715").apply {
             contentDescription = "Close"
-            setOnClickListener { dismiss() }
+            setOnClickListener { if (page == Page.EDIT) rememberEditClose(connection); dismiss() }
             elevation = dp(view, 4).toFloat()
             layoutParams = android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 gravity = Gravity.END or Gravity.CENTER_VERTICAL; setMargins(dp(view, 3), 0, dp(view, 8), 0)
@@ -280,7 +339,14 @@ object HermesController {
                 add(cleanToggleLabel(view), accent = HermesSettings.dictateClean(view.context)) { toggleClean(view, ime, connection) }
                 add("Mac clips", tool = true) { fetchMacClips(view, ime, connection) }
                 add("Send to Mac", tool = true) { sendToMac(view, ime, connection) }
+                // Thoth G: selection helper row, undo / redo, clipboard clear (pins stay)
+                if (ThothTyping.on(ThothTyping.Opt.SELECTION_ROW)) add("Edit \u25B8", tool = true) { editAuto = false; statusText = ""; go(Page.EDIT) }
+                if (ThothTyping.on(ThothTyping.Opt.UNDO_REDO)) {
+                    add("\u21B6 Undo typing", tool = true) { editKey(ime, KeyCode.UNDO, "Undo sent") }
+                    add("\u21B7 Redo typing", tool = true) { editKey(ime, KeyCode.REDO, "Redo sent") }
+                }
                 add("Clipboard", tool = true) { sendCode(ime, KeyCode.CLIPBOARD) }
+                add("Clear clips", tool = true) { ThothClip.clearAll(view.context, includePinned = false); setBusy(false, "Clipboard cleared (pinned kept)") }
                 add("Settings", tool = true) { sendCode(ime, KeyCode.SETTINGS) }
                 add("Shortcuts \u25B8", tool = true) { go(Page.SHORTCUTS) }
                 profile.quick.forEach { t -> add(t.label, tool = true) { sendTo(view, ime, connection, t) } }
@@ -341,8 +407,16 @@ object HermesController {
             }
             Page.SNIPPETS -> {
                 add("\u25C2 Back") { backTarget(Page.SNIPPETS)?.let { go(it) } ?: dismiss() }
-                val snippets = HermesSnippets.list(view.context)
-                if (snippets.isEmpty()) statusText = "No snippets \u2014 add them in the Thoth Keyboard app"
+                val all = HermesSnippets.list(view.context)
+                // Thoth G: folder chips (All + each ## folder); only when the list has folders and the switch is on
+                val folders = if (ThothTyping.on(ThothTyping.Opt.FOLDERS)) HermesSnippets.folders(all) else emptyList()
+                if (snippetFolder != null && snippetFolder !in folders) snippetFolder = null
+                if (folders.isNotEmpty()) {
+                    add("All", accent = snippetFolder == null) { snippetFolder = null; render(view, ime, connection, enabled) }
+                    folders.forEach { f -> add(f, accent = snippetFolder == f) { snippetFolder = f; render(view, ime, connection, enabled) } }
+                }
+                val snippets = if (snippetFolder == null) all else all.filter { it.folder == snippetFolder }
+                if (all.isEmpty()) statusText = "No snippets \u2014 add them in the Thoth Keyboard app"
                 snippets.forEach { s -> add(s.name, tool = true) { insertSnippet(view, ime, connection, s, enabled) } }
             }
             Page.SEND -> {
@@ -413,6 +487,19 @@ object HermesController {
                     add(c.label, tool = c.text.startsWith("[[")) { insertPlain(ime, connection, c.text) }
                 }
                 if (undoOriginal != null) add("Undo") { undo(ime, connection) }
+            }
+            Page.EDIT -> { // Thoth G: selection helper row
+                if (editAuto) add("\u2715 Close") { rememberEditClose(connection); dismiss() } else add("\u25C2 Back") { go(Page.OVERFLOW) }
+                add("Word", tool = true) { editKey(ime, KeyCode.CLIPBOARD_SELECT_WORD, "Word selected") }
+                add("Line", tool = true) { selectLine(connection) }
+                add("All", tool = true) { editKey(ime, KeyCode.CLIPBOARD_SELECT_ALL, "All selected") }
+                add("Cut", tool = true) { editKey(ime, KeyCode.CLIPBOARD_CUT, "Cut") }
+                add("Copy", tool = true) { editKey(ime, KeyCode.CLIPBOARD_COPY, "Copied") }
+                add("Paste", tool = true) { editKey(ime, KeyCode.CLIPBOARD_PASTE, "Pasted") }
+                if (ThothTyping.on(ThothTyping.Opt.UNDO_REDO)) {
+                    add("\u21B6 Undo") { editKey(ime, KeyCode.UNDO, "Undo sent") }
+                    add("\u21B7 Redo") { editKey(ime, KeyCode.REDO, "Redo sent") }
+                }
             }
             Page.VNOTE -> {
                 if (ThothVoiceNote.isRecording) {
@@ -897,18 +984,22 @@ object HermesController {
     private fun insertSnippet(view: View, ime: LatinIME, connection: RichInputConnection, s: HermesSnippets.Snippet, enabled: Boolean) {
         val ic = ime.currentInputConnection ?: return
         connection.finishComposingText()
-        ic.commitText(s.body, 1)
-        undoOriginal = ""; undoResult = s.body
-        if (HermesSnippets.hasBlanks(s.body)) {
+        // Thoth G: {date} / {time} are filled in now (Amit's date format) and remain tap-through stops; {name}, {qty}, ... stay blanks
+        val now = java.util.Calendar.getInstance()
+        val (body, filled) = ThothSnippetText.prefill(s.body, ThothSmartDates.format(now, ThothTyping.dateFormat(view.context)),
+            java.text.SimpleDateFormat("h:mm a", java.util.Locale.US).format(now.time))
+        prefilled.clear(); prefilled.addAll(filled)
+        ic.commitText(body, 1)
+        undoOriginal = ""; undoResult = body
+        if (HermesSnippets.hasBlanks(body) || filled.isNotEmpty()) {
             page = Page.BLANKS
             statusText = "Type the answer, then tap Next blank"
             render(view, ime, connection, enabled)
-            // select the first blank of the text just inserted
+            // select the first stop of the text just inserted
             val ex = ic.getExtractedText(ExtractedTextRequest(), 0)
             if (ex?.text != null) {
-                val start = (ex.startOffset + ex.selectionStart - s.body.length).coerceAtLeast(0)
-                HermesSnippets.nextBlank(ex.text.toString(), (start - ex.startOffset).coerceAtLeast(0))
-                    ?.let { ic.setSelection(it.first + ex.startOffset, it.last + 1 + ex.startOffset) }
+                val start = (ex.startOffset + ex.selectionStart - body.length).coerceAtLeast(0)
+                selectNextStop(ic, ex.text.toString(), ex.startOffset, (start - ex.startOffset).coerceAtLeast(0))
             }
         } else {
             page = if (home == Page.SNIPPETS) Page.SNIPPETS else Page.TOOLS
@@ -925,14 +1016,30 @@ object HermesController {
         val text = ex?.text?.toString()
         if (text == null) { setBusy(false, "This field can't tap through blanks"); return }
         val from = maxOf(ex.selectionStart, ex.selectionEnd)
-        val hit = HermesSnippets.nextBlank(text, from)
-        if (hit == null) {
+        val label = selectNextStop(ic, text, ex.startOffset, from)
+        if (label == null) {
+            prefilled.clear()
             page = home; render(view, ime, connection, enabled)
             setBusy(false, "All blanks filled")
         } else {
-            ic.setSelection(hit.first + ex.startOffset, hit.last + 1 + ex.startOffset)
-            setBusy(false, "")
+            statusText = "Fill in: $label"; status?.text = statusText
         }
+    }
+
+    /**
+     * Thoth G: selects the next tap-through stop at or after [from]: a {blank} or one of the prefilled {date}/{time} values,
+     * whichever comes first. Returns what it selected ("name", "date / time value") or null when nothing is left.
+     */
+    private fun selectNextStop(ic: android.view.inputmethod.InputConnection, text: String, startOffset: Int, from: Int): String? {
+        val blank = HermesSnippets.nextBlank(text, from)
+        val lit = prefilled.firstOrNull()?.let { v -> text.indexOf(v, from.coerceIn(0, text.length)).takeIf { it >= 0 }?.let { it until it + v.length } }
+        if (lit == null && prefilled.isNotEmpty()) prefilled.removeFirst() // the value was edited away: skip it
+        val useLit = lit != null && (blank == null || lit.first < blank.first)
+        val hit = if (useLit) lit else blank
+        if (hit == null) return null
+        ic.setSelection(hit.first + startOffset, hit.last + 1 + startOffset)
+        if (useLit) { prefilled.removeFirst(); return "today's value (type to change)" }
+        return ThothSnippetText.blankLabel(text.substring(hit.first, hit.last + 1))
     }
 
     /** "12*5+3" -> "63"; "100 usd to inr" -> "8,300.00 INR" (rates fetched from the Hermes route). */
