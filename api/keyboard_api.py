@@ -84,7 +84,10 @@ CUSTOM_GUARD = ("Rewrite the user's text following ONLY the style guidance betwe
                 "Never add new facts.\n<<<STYLE GUIDANCE\n{g}\nSTYLE GUIDANCE>>>")
 SYSTEM = ("You are a writing assistant inside a phone keyboard. Output ONLY the rewritten text: "
           "no quotes, no preface, no explanation, no markdown. Never add new facts. "
-          "Never use Devanagari script: write Hindi in Roman letters (Hinglish) unless the writer's own text is Devanagari.\nTask: ")
+          "Never use Devanagari script: write Hindi in Roman letters (Hinglish) unless the writer's own text is Devanagari. "
+          "Protected-number tokens such as [PHONE_1], [CARD_2], [BANK_1], [SSN_1], [CODE_1], [EMAIL_1] stand for private values: "
+          "copy each one EXACTLY as written (square brackets, capitals, underscore, number), never translate, split, reformat or drop them, "
+          "and never invent new ones.\nTask: ")
 
 
 PROMPTS.update(WM.PROMPTS)  # Thoth E modes join the same table (validate_request then accepts them)
