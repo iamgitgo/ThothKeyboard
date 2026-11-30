@@ -136,3 +136,4 @@ Amit approved 11-29, orchestrator authorised a bounded reversible prototype (her
 
 ## v3q (11-30): Number row quick switch (branch number-row, from letter-holds)
 Amit approved 11-29. Reuses HeliBoard's `show_number_row` pref (no new row). Entry points: hold ?123 (1.5x long-press time, only from the letters page, only if the finger stays within 16dp; slide-to-symbol untouched), chip on the ?123 page, Command layer N tile item `number_row`. Applies at once via `KeyboardSwitcher.reloadKeyboard()`. Gate: switch only, never the field (layout setting). Status: coded + JVM tested; phone verification see README v3q.
+v3q phone check done 11-30 (adb): all three doors, light/dark, slide-to-symbol, panels and letter-holds compat pass; real-thumb hold timing PENDING.
