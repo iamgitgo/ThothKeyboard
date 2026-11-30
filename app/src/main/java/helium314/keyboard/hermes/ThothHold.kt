@@ -90,6 +90,10 @@ object ThothHold {
 
     fun setOn(write: (String, Boolean) -> Unit, key: HoldKey, on: Boolean) = write(prefKey(key), on)
 
+    // ---- corner hint dots: Amit 11-29, OFF by default (they would take over the keyboard); the setting keeps the code path alive ----
+    const val DOTS_PREF = "hold_dots"
+    fun dotsOn(read: (String) -> Boolean?): Boolean = read(DOTS_PREF) ?: false
+
     // ---- gating ----
     enum class Gate { OPEN, SWITCH_OFF, BLOCKED_FIELD }
 

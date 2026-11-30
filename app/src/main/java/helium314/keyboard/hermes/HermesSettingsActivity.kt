@@ -78,6 +78,10 @@ class HermesSettingsActivity : Activity() {
             text = "Hold actions (long-press menus on keys)"
             setOnClickListener { startActivity(android.content.Intent(context, ThothHoldActivity::class.java)) }
         })
+        col.addView(Button(this).apply { // Command layer 11-29
+            text = "Command layer (hold the Tools key) + cheat sheet"
+            setOnClickListener { startActivity(android.content.Intent(context, ThothCommandActivity::class.java)) }
+        })
         col.addView(Button(this).apply {
             text = "Network privacy + offline switch"
             setOnClickListener { startActivity(android.content.Intent(context, ThothPrivacyActivity::class.java)) }

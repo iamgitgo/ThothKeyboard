@@ -32,7 +32,11 @@ object HermesController {
     // Thoth E: WRITE / TRANS / EXPLAIN = the grouped writing helpers under More; TONE = the formal-to-casual slider
     // Thoth F: VAULT = Hermes + Obsidian page (Capture, Remind, Project note, Find note, Dates, Photo to text, Voice note)
     private enum class Page { MAIN, MORE, TOOLS, SNIPPETS, BLANKS, SEND, SHORTCUTS, MAC, CLIPS, OVERFLOW, WRITE, TRANS, EXPLAIN, TONE, VAULT, CAPTURE, PROJECTS, DATES, VNOTE, EDIT, COPIED,
-        HOLD, SAVESNIP, TXTSHORT, SYMBOLS } // hold-menus 11-29: HOLD = status row for a hold action, SAVESNIP = folder picker, TXTSHORT = text shortcut list, SYMBOLS = chip row on the ?123 page
+        HOLD, SAVESNIP, TXTSHORT, SYMBOLS, CONFIRM } // hold-menus 11-29: HOLD = status row for a hold action, SAVESNIP = folder picker, TXTSHORT = text shortcut list, SYMBOLS = chip row on the ?123 page; Command layer: CONFIRM = "Send?" row for items with a real side effect
+
+    // Command layer: the confirm row for Send to Hermes / Open Loops / Mac (release alone never sends)
+    private var confirmTitle = ""
+    private var confirmAction: (() -> Unit)? = null
 
     // Thoth G state (memory only): snippet folder chip, {date}/{time} values still to tap through, selection helper row
     private var snippetFolder: String? = null           // null = All
@@ -102,6 +106,7 @@ object HermesController {
 
     /** called when the user switches to another text field / the keyboard is hidden */
     fun onFieldChanged() {
+        ThothCommandLayer.close() // Command layer never carries over to another field
         ThothDateChips.hide(); editAuto = false; editClosedFor = null; lastSelHasText = false; prefilled.clear() // Thoth G
         ThothVoice.cancel() // v2c: dictation never carries over to another field
         ThothVoiceNote.cancel() // Thoth F: a voice note never carries over to another field either
@@ -255,6 +260,94 @@ object HermesController {
             ThothHold.SNIP_FOLDERS -> openFresh(ime, conn, Page.SNIPPETS)
             ThothHold.SNIP_SAVE -> openFresh(ime, conn, Page.SAVESNIP)
             ThothHold.SHORTCUTS -> openFresh(ime, conn, Page.TXTSHORT)
+        }
+        return null
+    }
+
+    // ================================================================================================================
+    // Command layer (11-29): the glue (ThothCommandLayer) decides WHEN a tile menu opens and WHICH item was released over;
+    // every item is an existing feature started from here with its existing gates. The `when` over Act is exhaustive, so a
+    // catalog item without an implementation can not compile. Items with a real side effect end in their own confirm tap.
+    // ================================================================================================================
+
+    /** Why the layer does not open here (the usual "AI is off in this app" wording). */
+    fun commandBlockedMessage(): String = lastIme?.get()?.let { blockReason(it) } ?: HermesErrors.BLOCKED
+
+    fun commandState(): CmdState {
+        val ime = lastIme?.get(); val ctx = anchor?.get()?.context ?: ime
+        if (ctx == null) return CmdState(offline = ThothPrivacy.isOffline())
+        val pkg = try { ime?.currentInputEditorInfo?.packageName } catch (_: Exception) { null }
+        return CmdState(ThothLang.isHinglish(), HermesSettings.spanishModeOn(ctx, pkg), HermesSettings.dictateClean(ctx), ThothPrivacy.isOffline())
+    }
+
+    /** A real-side-effect item: opens a row with [title] and a Send button; the action runs only on that tap. */
+    private fun confirmRow(ime: LatinIME, conn: RichInputConnection, title: String, status: String, action: () -> Unit) {
+        openFresh(ime, conn, Page.CONFIRM)
+        if (popup == null) return
+        confirmTitle = title; confirmAction = action; statusText = status
+        anchor?.get()?.let { render(it, ime, conn, true) }
+    }
+
+    /** The user released over [item]. Returns a message for a toast (also used for plain confirmations). */
+    fun commandRun(item: CmdItem): String? {
+        val ime = lastIme?.get() ?: return "Keyboard is not ready"
+        val conn = lastConn?.get() ?: return "Keyboard is not ready"
+        val view = anchor?.get() ?: return "Keyboard is not ready"
+        if (item.network && ThothPrivacy.isOffline()) return ThothPrivacy.OFFLINE_MESSAGE
+        if (item.act != Act.KILL && isBlocked(ime)) return blockedMsg(ime)
+        fun withRow(start: Page, block: () -> Unit) { openFresh(ime, conn, start); if (popup != null && !isBlocked(ime)) block() }
+        fun mode(m: HermesMode) = withRow(Page.MAIN) { run(view, ime, conn, ModeRef.Builtin(m)) }
+        fun code(c: Int) = ime.onCodeInput(c, helium314.keyboard.latin.common.Constants.SUGGESTION_STRIP_COORDINATE,
+            helium314.keyboard.latin.common.Constants.SUGGESTION_STRIP_COORDINATE, false)
+        fun arm(s: HermesMac.Shortcut) = withRow(Page.SHORTCUTS) { armed = s.wire; statusText = "Tap again to confirm"; render(view, ime, conn, true) }
+        when (item.act) {
+            Act.ASK -> return holdSelect(ThothHold.ASK)
+            Act.SUMMARIZE -> return holdSelect(ThothHold.SUMMARIZE)
+            Act.EXPLAIN -> return holdSelect(ThothHold.EXPLAIN)
+            Act.SPANISH -> return holdSelect(ThothHold.SPANISH)
+            Act.CLEAN -> return holdSelect(ThothHold.CLEAN_TOGGLE)
+            Act.VOICE_NOTE -> return holdSelect(ThothHold.VOICE_NOTE)
+            Act.PHOTO -> return holdSelect(ThothHold.PHOTO_TEXT)
+            Act.ZH -> mode(HermesMode.TRANSLATE_ZH)
+            Act.ZH_EN -> mode(HermesMode.TRANSLATE_ZH_EN)
+            Act.FIX -> mode(HermesMode.FIX)
+            Act.REPLY -> mode(HermesMode.REPLY)
+            Act.EMAIL -> mode(HermesMode.EMAIL)
+            Act.CONTINUE -> mode(HermesMode.CONTINUE)
+            Act.TELEGRAM -> mode(HermesMode.TELEGRAM)
+            Act.TONE -> mode(HermesMode.TONE)
+            Act.CALC -> withRow(Page.HOLD) { calcOrConvert(view, ime, conn) }
+            Act.CURRENCY -> withRow(Page.HOLD) { currencyChip(view, ime, conn) }
+            Act.DATE -> { insertPlain(ime, conn, HermesTools.dateStamp()); return "Inserted" }
+            Act.TIME -> { insertPlain(ime, conn, HermesTools.timeStamp()); return "Inserted" }
+            Act.DATETIME -> { insertPlain(ime, conn, HermesTools.dateTimeStamp()); return "Inserted" }
+            Act.DAILY -> { insertPlain(ime, conn, ThothVault.dateChips(java.util.Calendar.getInstance()).first().text); return "Inserted" }
+            Act.HINGLISH -> return if (ThothLang.toggle() == ThothHinglish.Mode.HINGLISH) "Typing: Hinglish" else "Typing: English"
+            Act.LANG_SWITCH -> code(KeyCode.LANGUAGE_SWITCH)
+            Act.TO_HERMES -> confirmRow(ime, conn, "Send to Hermes", "Sends your selected text (else the field, else the clipboard) as a Hermes task. Tap Send to confirm.") {
+                sendTo(view, ime, conn, HermesMac.Target.HERMES) }
+            Act.TO_LOOPS -> confirmRow(ime, conn, "Add to Open Loops", "Adds your text to Open Loops. Tap Add to confirm.") {
+                sendTo(view, ime, conn, HermesMac.Target.LOOP) }
+            Act.SEND_MAC -> confirmRow(ime, conn, "Send to Mac", "Sends your selected text (else the field, else the clipboard) to the Mac. Tap Send to confirm.") {
+                sendToMac(view, ime, conn) }
+            Act.MAC_CLIPS -> withRow(Page.OVERFLOW) { fetchMacClips(view, ime, conn) }
+            Act.ISHA -> {
+                if (view.context.packageManager.getLaunchIntentForPackage("com.iamgitgo.isha") == null) return "Isha app is not installed"
+                openVoice(view)
+            }
+            Act.KILL -> { val on = !ThothPrivacy.isOffline(); ThothPrivacy.setOffline(on); return if (on) "Offline mode ON \u2014 network features are off" else "Offline mode OFF \u2014 network is back" }
+            Act.FIND -> withRow(Page.HOLD) { findNote(view, ime, conn) }
+            Act.QUICK_NOTE -> { openFresh(ime, conn, Page.CAPTURE); if (popup != null) { statusText = captureHint(); status?.text = statusText } }
+            Act.NOTE_PROJECT -> withRow(Page.VAULT) { fetchProjects(view, ime, conn) }
+            Act.PINNED -> sendCode(ime, KeyCode.CLIPBOARD)
+            Act.REMIND -> withRow(Page.COPIED) { remindParse(view, ime, conn) }
+            Act.SNIPPETS -> openFresh(ime, conn, Page.SNIPPETS)
+            Act.SELECTION -> { editAuto = false; openFresh(ime, conn, Page.EDIT) }
+            Act.TRANSLATE_COPIED -> withRow(Page.COPIED) { translateCopied(view, ime, conn) }
+            Act.UNDO -> { if (!ThothTyping.on(ThothTyping.Opt.UNDO_REDO)) return "Undo is off in Thoth Keyboard > Typing"; code(KeyCode.UNDO) }
+            Act.REDO -> { if (!ThothTyping.on(ThothTyping.Opt.UNDO_REDO)) return "Redo is off in Thoth Keyboard > Typing"; code(KeyCode.REDO) }
+            Act.YOGA -> arm(HermesMac.Shortcut.YOGA_TV)
+            Act.NEST -> arm(HermesMac.Shortcut.NEST_HUB)
         }
         return null
     }
@@ -438,6 +531,8 @@ object HermesController {
                 if (undoOriginal != null) add("Undo") { undo(ime, connection) }
             }
             Page.OVERFLOW -> {
+                add("Command layer", accent = true) { ThothCommandLayer.openTapMode(view) } // hold the Tools key does the same in one gesture
+                add("Cheat sheet", tool = true) { dismiss(); view.context.startActivity(android.content.Intent(view.context, ThothCommandCheatActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
                 add("Vault \u25B8", tool = true) { statusText = ""; go(Page.VAULT) } // Thoth F: capture, remind, project note, find note, dates, photo to text, voice note
                 add("Ask Isha \u2728", accent = true) { openVoice(view) } // v2c: sparkle name, never confused with the dictation mic
                 add("Translate copied", tool = true) { translateCopied(view, ime, connection) }
@@ -640,6 +735,10 @@ object HermesController {
                 add("Currency", tool = true) { currencyChip(view, ime, connection) }
                 add("Unit converter", tool = true) { unitConvert(ime, connection) }
                 if (undoOriginal != null) add("Undo") { undo(ime, connection) }
+            }
+            Page.CONFIRM -> { // Command layer: a real-side-effect item waits here for its own confirm tap
+                add("\u2715 Cancel") { confirmAction = null; dismiss() }
+                add(confirmTitle, accent = true) { val a = confirmAction; confirmAction = null; a?.invoke() }
             }
             Page.VNOTE -> {
                 if (ThothVoiceNote.isRecording) {

@@ -66,6 +66,8 @@ class ThothIconStrip(context: Context, attrs: android.util.AttributeSet?) : Line
         ThothHoldMenu.attachStrip(views["ai"]!!) { HoldKey.AI }
         ThothHoldMenu.attachStrip(views["slot"]!!) { if (slot == ThothLayout.StripSlot.CLIPBOARD) HoldKey.CLIPBOARD else null }
         ThothHoldMenu.attachStrip(views["snippets"]!!) { HoldKey.SNIPPETS }
+        // Command layer 11-29: hold the Tools key = the whole keyboard becomes labelled tiles; a tap still opens Tools as before. No hint dot (Amit).
+        ThothCommandLayer.attachTools(views["tools"]!!)
         if (Build.VERSION.SDK_INT >= 23) {
             holdDots["ai"] = ThothHoldMenu.DotDrawable(resources.displayMetrics.density, 0).also { (views["ai"] as ViewGroup).getChildAt(0).foreground = it }
             holdDots["slot"] = ThothHoldMenu.DotDrawable(resources.displayMetrics.density, 0).also { views["slot"]!!.foreground = it }
@@ -79,9 +81,10 @@ class ThothIconStrip(context: Context, attrs: android.util.AttributeSet?) : Line
     fun refreshHoldDots() {
         ThothHoldMenu.refreshSwitches(context)
         val base = ThothHoldMenu.dotColor()
-        holdDots["ai"]?.apply { shown = ThothHoldMenu.switchOn(HoldKey.AI); setDotColor(((aiText?.currentTextColor ?: base) and 0x00FFFFFF) or 0xB0000000.toInt()) }
-        holdDots["slot"]?.apply { shown = ThothHoldMenu.switchOn(HoldKey.CLIPBOARD) && slot == ThothLayout.StripSlot.CLIPBOARD; setDotColor(base) }
-        holdDots["snippets"]?.apply { shown = ThothHoldMenu.switchOn(HoldKey.SNIPPETS); setDotColor(base) }
+        val dots = ThothHoldMenu.dotsShown() // Amit 11-29: dots off by default; the Tools key never gets one
+        holdDots["ai"]?.apply { shown = dots && ThothHoldMenu.switchOn(HoldKey.AI); setDotColor(((aiText?.currentTextColor ?: base) and 0x00FFFFFF) or 0xB0000000.toInt()) }
+        holdDots["slot"]?.apply { shown = dots && ThothHoldMenu.switchOn(HoldKey.CLIPBOARD) && slot == ThothLayout.StripSlot.CLIPBOARD; setDotColor(base) }
+        holdDots["snippets"]?.apply { shown = dots && ThothHoldMenu.switchOn(HoldKey.SNIPPETS); setDotColor(base) }
     }
 
     private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
@@ -181,7 +184,7 @@ class ThothIconStrip(context: Context, attrs: android.util.AttributeSet?) : Line
     }
 
     private companion object {
-        val HOLD_IDS = setOf("ai", "slot", "snippets")
+        val HOLD_IDS = setOf("ai", "slot", "snippets", "tools")
         const val OFFLINE_GREY = 0xFF5F6368.toInt()
         const val OFFLINE_TEXT = 0xFFE8EAED.toInt()
     }

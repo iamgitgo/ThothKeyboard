@@ -98,6 +98,18 @@ object HermesSettings {
     fun holdOn(c: Context, key: HoldKey): Boolean = ThothHold.isOn({ k -> prefs(c).takeIf { it.contains(k) }?.getBoolean(k, true) }, key)
     fun setHoldOn(c: Context, key: HoldKey, on: Boolean) = ThothHold.setOn({ k, v -> prefs(c).edit { putBoolean(k, v) } }, key, on)
 
+    /** Hold hint dots (Amit 11-29: off by default, nothing draws unless this is switched on). */
+    fun holdDotsOn(c: Context): Boolean = ThothHold.dotsOn { k -> prefs(c).takeIf { it.contains(k) }?.getBoolean(k, false) }
+    fun setHoldDotsOn(c: Context, on: Boolean) = prefs(c).edit { putBoolean(ThothHold.DOTS_PREF, on) }
+
+    /** Command layer (hold the Tools key): master switch (default on), the tile overrides string, and the item hints switch (default on). */
+    fun commandOn(c: Context): Boolean = prefs(c).getBoolean("command_on", true)
+    fun setCommandOn(c: Context, on: Boolean) = prefs(c).edit { putBoolean("command_on", on) }
+    fun commandConfig(c: Context): String = prefs(c).getString("command_config", "") ?: ""
+    fun setCommandConfig(c: Context, raw: String) = prefs(c).edit { putString("command_config", raw) }
+    fun commandHints(c: Context): Boolean = prefs(c).getBoolean("command_hints", true)
+    fun setCommandHints(c: Context, on: Boolean) = prefs(c).edit { putBoolean("command_hints", on) }
+
     /** Thoth E: show a pinyin line under the Chinese preview (off by default; costs one more call). */
     fun showPinyin(c: Context) = prefs(c).getBoolean("show_pinyin", false)
     fun setShowPinyin(c: Context, on: Boolean) = prefs(c).edit { putBoolean("show_pinyin", on) }

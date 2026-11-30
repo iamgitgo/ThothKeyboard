@@ -51,8 +51,11 @@ object ThothHoldMenu {
 
     // ---- switch cache (so onDraw never reads preferences) ----
     @Volatile private var switches: Map<HoldKey, Boolean> = emptyMap()
-    fun refreshSwitches(c: Context) { switches = HoldKey.entries.associateWith { HermesSettings.holdOn(c, it) } }
+    @Volatile private var dotsEnabled = false // Amit 11-29: hint dots are OFF unless Settings > Hold actions > Show hold hint dots is on
+    fun refreshSwitches(c: Context) { switches = HoldKey.entries.associateWith { HermesSettings.holdOn(c, it) }; dotsEnabled = HermesSettings.holdDotsOn(c) }
     fun switchOn(key: HoldKey) = switches[key] ?: true
+    /** True only when the user switched the hint dots on. */
+    fun dotsShown() = dotsEnabled
 
     private fun dp(c: Context, n: Int) = (n * c.resources.displayMetrics.density).toInt()
 
@@ -67,7 +70,7 @@ object ThothHoldMenu {
     }
 
     /** Keys that draw the corner hint dot. */
-    @JvmStatic fun hasHold(code: Int): Boolean = keyFor(code)?.let { switchOn(it) } ?: false
+    @JvmStatic fun hasHold(code: Int): Boolean = dotsEnabled && (keyFor(code)?.let { switchOn(it) } ?: false)
 
     /** Hold time for the PointerTracker timer; <= 0 = no hold on this key (switch off) so the stock behaviour stays. */
     @JvmStatic fun holdMsFor(code: Int, baseMs: Int): Long {

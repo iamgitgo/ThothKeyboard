@@ -38,6 +38,23 @@ class ThothHoldActivity : Activity() {
                 textSize = 13f; setPadding(pad + 8, 0, 0, 4)
             })
         }
+        col.addView(CheckBox(this).apply { // Amit 11-29: dots are OFF by default; this keeps the code path alive
+            text = "Show hold hint dots"; textSize = 16f; isChecked = HermesSettings.holdDotsOn(context); tag = "hold_dots_switch"
+            setPadding(0, pad, 0, 0)
+            setOnCheckedChangeListener { _, on -> HermesSettings.setHoldDotsOn(context, on); ThothHoldMenu.refreshSwitches(context) }
+        })
+        col.addView(TextView(this).apply {
+            text = "Off by default: a tiny corner dot on keys that have a hold menu. Use the Command layer and the cheat sheet to discover holds instead."
+            textSize = 13f; setPadding(pad + 8, 0, 0, 4)
+        })
+        col.addView(android.widget.Button(this).apply {
+            text = "Command layer (hold the Tools key)"; isAllCaps = false
+            setOnClickListener { startActivity(android.content.Intent(context, ThothCommandActivity::class.java)) }
+        })
+        col.addView(android.widget.Button(this).apply {
+            text = "Command cheat sheet"; isAllCaps = false
+            setOnClickListener { startActivity(android.content.Intent(context, ThothCommandCheatActivity::class.java)) }
+        })
         col.addView(TextView(this).apply {
             text = "?123 page: Date, Time, Date+time, Daily note, Calculator, Currency and Unit converter chips sit at the top of the symbols page " +
                 "(no hold menu on ?123 or the emoji key)."

@@ -86,6 +86,17 @@ SPDX-License-Identifier: Apache-2.0 AND GPL-3.0-only
                 android:theme="@android:style/Theme.DeviceDefault.DayNight"
                 android:exported="false" />
 
+        <!-- Command layer 11-29: Settings > Command layer + one-screen cheat sheet -->
+        <activity android:name="helium314.keyboard.hermes.ThothCommandActivity"
+                android:label="Command layer"
+                android:theme="@android:style/Theme.DeviceDefault.DayNight"
+                android:exported="false" />
+        <activity android:name="helium314.keyboard.hermes.ThothCommandCheatActivity"
+                android:label="Command cheat sheet"
+                android:theme="@android:style/Theme.DeviceDefault.DayNight"
+                android:excludeFromRecents="true"
+                android:exported="false" />
+
         <!-- Thoth S: selection-menu entry "Translate with Thoth" in other apps. Read-only (no result is returned), shows a bottom sheet. -->
         <activity android:name="helium314.keyboard.hermes.ThothTranslateActivity"
                 android:label="Translate with Thoth"
