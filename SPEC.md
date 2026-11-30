@@ -133,3 +133,6 @@ Amit approved this map ("I like all your ideas"): tap = the one main thing, hold
 
 ## v3p (11-30): Letter holds - prototype on branch letter-holds, master switch OFF, phone checked (adb timing only, real-thumb check PENDING)
 Amit approved 11-29, orchestrator authorised a bounded reversible prototype (hermes-main untouched until Amit has tried it). Hold any mapped letter, slide to an item, release runs it; one shared map with the Command layer; accents return in Spanish mode; never lose the letter; own timer 500 ms (350-800), fast-typing guard 350 ms, sideways slop 12dp, 70% highlight cue; master OFF by default + per-letter + Panic off; searchable cheat sheet; HeliBoard hooks listed in docs/HELIBOARD-HOOKS.md. See README v3p for gates, tests, shots and the unverified list.
+
+## v3q (11-30): Number row quick switch (branch number-row, from letter-holds)
+Amit approved 11-29. Reuses HeliBoard's `show_number_row` pref (no new row). Entry points: hold ?123 (1.5x long-press time, only from the letters page, only if the finger stays within 16dp; slide-to-symbol untouched), chip on the ?123 page, Command layer N tile item `number_row`. Applies at once via `KeyboardSwitcher.reloadKeyboard()`. Gate: switch only, never the field (layout setting). Status: coded + JVM tested; phone verification see README v3q.
