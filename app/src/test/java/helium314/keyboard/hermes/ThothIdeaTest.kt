@@ -370,7 +370,7 @@ class ThothIdeaTest {
         assertTrue(ThothLayout.StripSlot.entries.any { it.id == "idea" })
         assertEquals(ThothLayout.StripSlot.IDEA, ThothLayout.StripSlot.fromId("idea"))
         assertEquals(ThothLayout.StripSlot.CLIPBOARD, ThothLayout.StripSlot.DEFAULT, "default slot unchanged")
-        assertEquals(listOf("idea", "idea_field", "isha"), ThothCommand.defaultFor('I')!!.items)
+        assertEquals(listOf("idea", "idea_bar", "idea_field", "isha"), ThothCommand.defaultFor('I')!!.items)
         assertEquals("Idea", ThothCommand.defaultFor('I')!!.label)
         val field = ThothCommand.item("idea_field")!!
         assertTrue(field.confirm, "saving the field text keeps its confirm tap")

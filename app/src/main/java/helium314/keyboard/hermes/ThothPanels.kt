@@ -58,11 +58,12 @@ object ThothPanels {
     }
 
     /** Back DOWN: claim the event when something of ours can be closed (the actual close happens on UP). */
-    fun onBackDown(ime: LatinIME): Boolean = ThothCommandLayer.isOpen || ThothVoice.isListening || HermesController.isOpen || panelOpen()
+    fun onBackDown(ime: LatinIME): Boolean = ThothCommandLayer.isOpen || ThothIdeaPanel.isOpen || ThothVoice.isListening || HermesController.isOpen || panelOpen()
 
     /** Back UP: close the topmost thing. Returns true when it handled the Back. */
     fun onBackUp(ime: LatinIME): Boolean {
         if (ThothCommandLayer.isOpen) { ThothCommandLayer.close(); return true } // Command layer: Back closes it first
+        if (ThothIdeaPanel.isOpen) { ThothIdeaPanel.close(); return true } // Ideas list: Back closes it first (the Idea Bar row stays)
         if (ThothVoice.isListening) { ThothVoice.cancel(); return true }
         if (HermesController.isOpen) { HermesController.dismiss(); return true }
         if (panelOpen()) {

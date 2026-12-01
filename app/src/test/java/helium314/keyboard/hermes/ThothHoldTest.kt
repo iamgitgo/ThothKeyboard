@@ -140,8 +140,8 @@ class ThothHoldTest {
         all.filter { it.network }.forEach { assertFalse(ThothHold.itemUsable(it, offline = true), it.id) }
         all.filter { !it.network }.forEach { assertTrue(ThothHold.itemUsable(it, offline = true), it.id) }
         all.forEach { assertTrue(ThothHold.itemUsable(it, offline = false), it.id) }
-        // the network ones are exactly the AI items, Send to Mac, Voice note and Photo to text
-        assertEquals(setOf("ask", "summarize", "explain", "send_mac", "voice_note", "photo_text"), all.filter { it.network }.map { it.id }.toSet())
+        // the network ones are exactly the AI items, Send to Mac, Voice note, Photo to text and the Idea Bar
+        assertEquals(setOf("ask", "summarize", "explain", "send_mac", "voice_note", "photo_text", "idea_bar"), all.filter { it.network }.map { it.id }.toSet())
     }
 
     // ---------------- the map ----------------
@@ -156,7 +156,7 @@ class ThothHoldTest {
 
     @Test fun onlyTheApprovedKeysHaveAHoldMenuAndEmojiHasNone() {
         // ?123 joined on 11-30 (number row quick switch); the emoji key still has no hold
-        assertEquals(setOf("space", "mic", "ai", "clipboard", "snippets", "numrow"), HoldKey.entries.map { it.id }.toSet())
+        assertEquals(setOf("space", "mic", "ai", "clipboard", "snippets", "numrow", "idea"), HoldKey.entries.map { it.id }.toSet())
         assertEquals(listOf("Number row"), ThothHold.items(HoldKey.NUMBER_ROW).map { it.label })
     }
 
@@ -188,7 +188,7 @@ class ThothHoldTest {
         assertTrue(ThothHold.isOn({ store[it] }, HoldKey.SPACE))
         ThothHold.setOn({ k, v -> store[k] = v }, HoldKey.MIC, true)
         assertTrue(ThothHold.isOn({ store[it] }, HoldKey.MIC))
-        assertEquals(setOf("hold_space", "hold_mic", "hold_ai", "hold_clipboard", "hold_snippets", "hold_numrow"), HoldKey.entries.map { ThothHold.prefKey(it) }.toSet())
+        assertEquals(setOf("hold_space", "hold_mic", "hold_ai", "hold_clipboard", "hold_snippets", "hold_numrow", "hold_idea"), HoldKey.entries.map { ThothHold.prefKey(it) }.toSet())
     }
 
     // ---------------- Save as snippet ----------------

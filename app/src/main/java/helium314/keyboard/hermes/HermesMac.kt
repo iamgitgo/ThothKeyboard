@@ -111,6 +111,37 @@ object HermesMac {
     fun ocr(endpoint: String, token: String, jpeg: ByteArray): String =
         ThothStt.parseText(call(ThothPrivacy.Feature.OCR, endpoint, token, "POST", "/v1/ocr", null, timeoutMs = 60_000, bytes = jpeg, contentType = "image/jpeg", userErrors = true)).orEmpty()
 
+    // ---------------- Idea System Phase 3: Idea Bar + Ideas list (every call starts with ThothPrivacy.begin(IDEA_BAR), counts only) ----------------
+
+    /** GET /v1/ideas: ids, titles, topics, state. Read-only, never a note body. */
+    fun ideasList(endpoint: String, token: String, path: String): ThothIdeaBar.Listing =
+        ThothIdeaBar.parseList(call(ThothPrivacy.Feature.IDEA_BAR, endpoint, token, "GET", path, null, userErrors = true)) ?: throw HermesException("Ideas unavailable")
+
+    /** POST /v1/idea/{id}/state (Park / Done / Drop / Undo). Registry only. */
+    fun ideaState(endpoint: String, token: String, id: String, body: String): String {
+        if (!ThothIdeaBar.validId(id)) throw HermesException("Bad idea")
+        return ThothIdeaBar.parseState(call(ThothPrivacy.Feature.IDEA_BAR, endpoint, token, "POST", ThothIdeaBar.statePath(id), null, rawBody = body, userErrors = true))
+    }
+
+    /** POST /v1/idea/{id}/assist: Title / Clarify / Related / Next step, local model on the Mac, text only, nothing applied. */
+    fun ideaAssist(endpoint: String, token: String, id: String, kind: String): String {
+        if (!ThothIdeaBar.validId(id)) throw HermesException("Bad idea")
+        return ThothIdeaBar.parseText(call(ThothPrivacy.Feature.IDEA_BAR, endpoint, token, "POST", ThothIdeaBar.assistPath(id), null, timeoutMs = 90_000,
+            rawBody = ThothIdeaBar.assistBody(kind), userErrors = true)).ifBlank { throw HermesException("No answer, try again") }
+    }
+
+    /** POST /v1/idea/{id}/promote: confirm=false previews the exact line; confirm=true (only after the confirm tap) writes it. */
+    fun ideaPromote(endpoint: String, token: String, id: String, kind: String, bot: String?, whenText: String?, confirm: Boolean): ThothIdeaBar.Preview {
+        if (!ThothIdeaBar.validId(id)) throw HermesException("Bad idea")
+        return ThothIdeaBar.parsePromote(call(ThothPrivacy.Feature.IDEA_BAR, endpoint, token, "POST", ThothIdeaBar.promotePath(id), null, timeoutMs = 60_000,
+            rawBody = ThothIdeaBar.promoteBody(kind, bot, whenText, confirm), userErrors = true)) ?: throw HermesException("Could not read the answer")
+    }
+
+    /** POST /v1/ideas/review: the 'Review this topic' hook (existing review flow on the Mac, answers text + the review note link). */
+    fun ideasReview(endpoint: String, token: String, topic: String): ThothIdeaBar.Review =
+        ThothIdeaBar.parseReview(call(ThothPrivacy.Feature.IDEA_BAR, endpoint, token, "POST", ThothIdeaBar.REVIEW_PATH, null, timeoutMs = 60_000,
+            rawBody = ThothIdeaBar.reviewBody(topic), userErrors = true)) ?: throw HermesException("Could not read the review")
+
     fun macClips(endpoint: String, token: String): List<String> {
         val arr = JSONObject(call(ThothPrivacy.Feature.MAC_CLIPS, endpoint, token, "GET", "/v1/clip", null)).optJSONArray("items") ?: return emptyList()
         return (0 until arr.length()).map { arr.getString(it) }

@@ -265,7 +265,7 @@ class ThothIdeaStripTest {
 
     @Test fun everyIdeaDoorIsReachableAndSendStaysReachable() {
         // Command layer I menu keeps both idea items; Send stays in the Command layer H and the overflow menu
-        assertEquals(listOf("idea", "idea_field", "isha"), ThothCommand.defaultFor('I')!!.items)
+        assertEquals(listOf("idea", "idea_bar", "idea_field", "isha"), ThothCommand.defaultFor('I')!!.items)
         assertTrue(ThothCommand.defaultFor('H')!!.items.contains("to_hermes"), "Send-to-Hermes stays in Command layer H")
         val ctl = java.io.File("src/main/java/helium314/keyboard/hermes/HermesController.kt").readText()
         assertTrue(ctl.contains("ThothLayout.sendInOverflow"))

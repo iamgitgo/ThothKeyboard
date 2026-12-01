@@ -32,7 +32,7 @@ object HermesController {
     // Thoth E: WRITE / TRANS / EXPLAIN = the grouped writing helpers under More; TONE = the formal-to-casual slider
     // Thoth F: VAULT = Hermes + Obsidian page (Capture, Remind, Project note, Find note, Dates, Photo to text, Voice note)
     private enum class Page { MAIN, MORE, TOOLS, SNIPPETS, BLANKS, SEND, SHORTCUTS, MAC, CLIPS, OVERFLOW, WRITE, TRANS, EXPLAIN, TONE, VAULT, CAPTURE, PROJECTS, DATES, VNOTE, EDIT, COPIED,
-        HOLD, SAVESNIP, TXTSHORT, SYMBOLS, CONFIRM } // hold-menus 11-29: HOLD = status row for a hold action, SAVESNIP = folder picker, TXTSHORT = text shortcut list, SYMBOLS = chip row on the ?123 page; Command layer: CONFIRM = "Send?" row for items with a real side effect
+        HOLD, SAVESNIP, TXTSHORT, SYMBOLS, CONFIRM, IDEABAR } // IDEABAR = Idea System Phase 3 (chips; the list panel is ThothIdeaPanel); hold-menus 11-29: HOLD = status row for a hold action, SAVESNIP = folder picker, TXTSHORT = text shortcut list, SYMBOLS = chip row on the ?123 page; Command layer: CONFIRM = "Send?" row for items with a real side effect
 
     // Command layer: the confirm row for Send to Hermes / Open Loops / Mac (release alone never sends)
     private var confirmTitle = ""
@@ -107,6 +107,7 @@ object HermesController {
     /** called when the user switches to another text field / the keyboard is hidden */
     fun onFieldChanged() {
         ThothCommandLayer.close() // Command layer never carries over to another field
+        ThothIdeaPanel.onKeyboardStart() // Idea list never carries over either; a locked phone drops the in-memory list at once
         ThothDateChips.hide(); editAuto = false; editClosedFor = null; lastSelHasText = false; prefilled.clear() // Thoth G
         ThothVoice.cancel() // v2c: dictation never carries over to another field
         ThothVoiceNote.cancel() // Thoth F: a voice note never carries over to another field either
@@ -192,7 +193,7 @@ object HermesController {
         if (isBlocked(ime)) { statusText = blockedMsg(ime); showPopup(view, ime, connection, false); return }
         // locked-device guard: re-checked on EVERY panel open; only the ?123 chip row and the idea confirm row stay available
         if (start != Page.SYMBOLS && start != Page.CONFIRM && ThothLockGuard.locked(ime)) { statusText = ThothLockGuard.MESSAGE; showPopup(view, ime, connection, false); return }
-        if (ThothPrivacy.isOffline() && (start == Page.MAIN || start == Page.SEND)) { // kill switch: AI + Send rows are network only
+        if (ThothPrivacy.isOffline() && (start == Page.MAIN || start == Page.SEND || start == Page.IDEABAR)) { // kill switch: AI + Send + Idea Bar rows are network only
             statusText = ThothPrivacy.OFFLINE_MESSAGE; showPopup(view, ime, connection, false); return
         }
         statusText = when {
@@ -201,6 +202,10 @@ object HermesController {
             else -> "${profile.label} profile \u2014 tap sends this text to Hermes"
         }
         showPopup(view, ime, connection, true)
+        if (start == Page.IDEABAR) { // Idea Bar: counts for the Inbox / Decide chips (60 s memory cache); gates are re-checked inside
+            statusText = ThothIdeaPanel.barStatus(); status?.text = statusText
+            ThothIdeaPanel.load { if (popup != null && page == Page.IDEABAR) { statusText = ThothIdeaPanel.barStatus(); redraw?.invoke() } }
+        }
         // Thoth S: per-app Spanish mode. The tap on the AI key IS the user's tap: it opens the ES preview at once.
         // Only the package name decides this; nothing on screen is read and nothing is sent without Replace/Copy.
         if (autoMode && start == Page.MAIN && HermesSettings.spanishModeOn(view.context, ime.currentInputEditorInfo?.packageName))
@@ -273,6 +278,8 @@ object HermesController {
             ThothHold.SHORTCUTS -> openFresh(ime, conn, Page.TXTSHORT)
             // ?123 hold: the press already opened the symbols page, so after the switch go back to the letters
             ThothHold.NUMBER_ROW -> holdToast(ThothNumberRow.toast(ThothNumberRowGlue.toggle(view.context, backToLetters = true)))
+            ThothHold.IDEA_BAR -> return openIdeaBar(ime, conn)
+            ThothHold.IDEA_FIELD -> { dismiss(); saveFieldIdea(ime, conn) } // the old bulb long press
         }
         return null
     }
@@ -364,6 +371,7 @@ object HermesController {
             Act.NEST -> arm(HermesMac.Shortcut.NEST_HUB)
             Act.NUMBER_ROW -> return ThothNumberRow.toast(ThothNumberRowGlue.toggle(view.context, backToLetters = false))
             Act.IDEA -> { dismiss(); openIdea(ime, conn); return null }
+            Act.IDEA_BAR -> return openIdeaBar(ime, conn)
             Act.IDEA_FIELD -> confirmRow(ime, conn, "Save as idea", "Opens a new idea note in Obsidian with your selected text (else the whole field). Tap Save as idea to confirm.") {
                 saveFieldIdea(ime, conn) }
         }
@@ -554,6 +562,7 @@ object HermesController {
             }
             Page.OVERFLOW -> {
                 add("Command layer", accent = true) { ThothCommandLayer.openTapMode(view) } // hold the Tools key does the same in one gesture
+                add("Idea Bar", tool = true) { openIdeaBarFromUi()?.let { setBusy(false, it) } } // Phase 3 (hidden behind the lock, kill switch and blocked fields)
                 add("Cheat sheet", tool = true) { dismiss(); view.context.startActivity(android.content.Intent(view.context, ThothCommandCheatActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
                 add("Vault \u25B8", tool = true) { statusText = ""; go(Page.VAULT) } // Thoth F: capture, remind, project note, find note, dates, photo to text, voice note
                 add("Ask Isha \u2728", accent = true) { openVoice(view) } // v2c: sparkle name, never confused with the dictation mic
@@ -764,6 +773,12 @@ object HermesController {
                 add("Currency", tool = true) { currencyChip(view, ime, connection) }
                 add("Unit converter", tool = true) { unitConvert(ime, connection) }
                 if (undoOriginal != null) add("Undo") { undo(ime, connection) }
+            }
+            Page.IDEABAR -> { // Idea System Phase 3: Ideas / Inbox N / Decide N + the actions that need an idea; next-step chips while a choice is pending
+                add("\u2715 Close") { ThothIdeaPanel.flow.cancel(); dismiss() }
+                val steps = if (ThothIdeaPanel.isOpen) emptyList() else ThothIdeaPanel.stepOptions()
+                (if (steps.isNotEmpty() && ThothIdeaPanel.flow.step != ThothIdeaBar.Flow.Step.NONE) steps else ThothIdeaPanel.barOptions())
+                    .forEach { o -> add(o.label, accent = o.accent, tool = o.tool) { o.tap() } }
             }
             Page.CONFIRM -> { // Command layer: a real-side-effect item waits here for its own confirm tap
                 add("\u2715 Cancel") { confirmAction = null; dismiss() }
@@ -1435,6 +1450,49 @@ object HermesController {
         val text = textForSend(view, ime, connection)
         if (text.isNullOrBlank()) { setBusy(false, "Nothing to send \u2014 type or select text first"); return }
         netTask(view, "Sending\u2026") { ep, tk -> HermesMac.send(ep, tk, target, text) }
+    }
+
+    // ---------------- Idea System Phase 3: Idea Bar (chips) + Ideas list (ThothIdeaPanel) ----------------
+
+    /**
+     * Opens the Idea Bar row. Every gate is checked HERE (locked phone, kill switch, blocked field) and again in [open] / ThothIdeaPanel:
+     * the answer is a message to show, or null when the bar opened. Nothing is loaded while locked.
+     */
+    private fun openIdeaBar(ime: LatinIME, conn: RichInputConnection): String? {
+        val g = ThothIdeaBar.gate(ThothLockGuard.locked(ime), ThothPrivacy.isOffline(), isBlocked(ime))
+        if (g != ThothIdeaBar.Gate.OPEN) return ThothIdeaBar.gateMessage(g, blockedMsg(ime))
+        openFresh(ime, conn, Page.IDEABAR)
+        return null
+    }
+
+    /** Overflow / Command layer / bulb hold all land here. */
+    fun openIdeaBarFromUi(): String? {
+        val ime = lastIme?.get() ?: return "Keyboard is not ready"
+        val conn = lastConn?.get() ?: return "Keyboard is not ready"
+        return openIdeaBar(ime, conn)
+    }
+
+    fun redrawIdeaBar() { if (popup != null && page == Page.IDEABAR) { statusText = ThothIdeaPanel.barStatus(); redraw?.invoke() } }
+
+    /** Result / confirm / undo bar for the Idea Bar and the list: the existing preview bar. Memory only. */
+    fun showIdeaResult(title: String, text: String, buttons: List<Pair<String, () -> Unit>>) {
+        val v = anchor?.get() ?: return
+        showTextBar(v, title, text, buttons)
+    }
+
+    fun dismissIdeaResult() = dismissBar()
+
+    fun copyToClipboard(text: String) { anchor?.get()?.let { copyText(it, text) } }
+
+    /** What is typed in the field (selection first), one line, for the list search and the park condition. Null in blocked fields. */
+    fun ideaFieldText(): String? {
+        val ime = lastIme?.get() ?: return null; val conn = lastConn?.get() ?: return null
+        if (isBlocked(ime) || ThothLockGuard.locked(ime)) return null
+        return try {
+            conn.finishComposingText()
+            val sel = conn.getSelectedText(0)?.toString()
+            if (!sel.isNullOrEmpty()) sel else (conn.getTextBeforeCursor(200, 0)?.toString() ?: "") + (conn.getTextAfterCursor(200, 0)?.toString() ?: "")
+        } catch (_: Exception) { null }
     }
 
     // ---------------- Idea System: keyboard doors (write-only; nothing read from the vault) ----------------

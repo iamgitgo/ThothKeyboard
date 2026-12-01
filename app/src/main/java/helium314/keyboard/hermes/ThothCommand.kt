@@ -15,7 +15,7 @@ package helium314.keyboard.hermes
 enum class Act {
     ASK, ZH, ZH_EN, CLEAN, CALC, CURRENCY, DATE, TIME, DATETIME, DAILY, EXPLAIN, FIX, TONE, HINGLISH, TO_HERMES, TO_LOOPS,
     ISHA, KILL, FIND, LANG_SWITCH, SEND_MAC, MAC_CLIPS, QUICK_NOTE, NOTE_PROJECT, PHOTO, PINNED, REMIND, REPLY,
-    SUMMARIZE, SPANISH, SNIPPETS, SELECTION, TRANSLATE_COPIED, TELEGRAM, UNDO, REDO, VOICE_NOTE, EMAIL, CONTINUE, YOGA, NEST, NUMBER_ROW, IDEA, IDEA_FIELD
+    SUMMARIZE, SPANISH, SNIPPETS, SELECTION, TRANSLATE_COPIED, TELEGRAM, UNDO, REDO, VOICE_NOTE, EMAIL, CONTINUE, YOGA, NEST, NUMBER_ROW, IDEA, IDEA_FIELD, IDEA_BAR
 }
 
 /**
@@ -75,6 +75,7 @@ object ThothCommand {
         CmdItem("number_row", Act.NUMBER_ROW, "Number row on/off", "Shows or hides the digit row (same setting as ?123 hold)"),
         CmdItem("idea", Act.IDEA, "New idea", "Opens a new idea note in Obsidian (works offline, type or dictate there)"),
         CmdItem("idea_field", Act.IDEA_FIELD, "Save field text as idea", "Opens a new idea note in Obsidian with your selection or field text, asks first", confirm = true),
+        CmdItem("idea_bar", Act.IDEA_BAR, "Idea Bar", "Ideas list, park, promote (not while the phone is locked)", network = true),
     )
 
     private val BY_ID = CATALOG.associateBy { it.id }
@@ -104,7 +105,7 @@ object ThothCommand {
         TileDef('E', "Explain", listOf("explain")),
         TileDef('F', "Fix", listOf("fix", "tone")),
         TileDef('H', "Hinglish", listOf("hinglish", "to_hermes", "loops")),
-        TileDef('I', "Idea", listOf("idea", "idea_field", "isha")), // I = Idea (Isha moved to the third item)
+        TileDef('I', "Idea", listOf("idea", "idea_bar", "idea_field", "isha")), // I = Idea (Isha moved to the fourth item; Idea Bar second)
         TileDef('K', "Kill", listOf("kill")),
         TileDef('L', "Link", listOf("find", "lang")),
         TileDef('M', "Mac", listOf("send_mac", "mac_clips")),

@@ -100,7 +100,7 @@ class ThothPrivacyTest {
     // ---------- only the switch, the day and numbers are stored ----------
     @Test fun storeHoldsOnlySwitchDayAndCounts() {
         callAll(); ThothPrivacy.setOffline(true)
-        val allowedKeys = Regex("""offline|count_day|count_(ai|send|clips|voice|voice_hi|voice_note|vault|ocr|ideas|rates)""")
+        val allowedKeys = Regex("""offline|count_day|count_(ai|send|clips|voice|voice_hi|voice_note|vault|ocr|ideas|idea_bar|rates)""")
         assertTrue(store.map.keys.all { allowedKeys.matches(it) }, "unexpected keys: ${store.map.keys}")
         val allowedValues = Regex("""\d{1,6}|\d{4}-\d{2}-\d{2}""")
         assertTrue(store.map.values.all { allowedValues.matches(it) }, "values must be numbers or the day: ${store.map.values}")
@@ -118,7 +118,7 @@ class ThothPrivacyTest {
     @Test fun panelRowsShowFeatureHostAndCountOnly() {
         callAll()
         val rows = ThothPrivacy.rows("http://user:secret@100.64.1.2:8651/v1/rewrite?token=abc")
-        assertEquals(listOf("AI rewrite", "Send", "Mac clips", "Voice", "Voice (Hinglish)", "Voice note", "Obsidian & reminders", "Photo to text", "Ideas", "Currency rates"), rows.map { it.feature.label })
+        assertEquals(listOf("AI rewrite", "Send", "Mac clips", "Voice", "Voice (Hinglish)", "Voice note", "Obsidian & reminders", "Photo to text", "Ideas", "Idea Bar", "Currency rates"), rows.map { it.feature.label })
         rows.filter { it.feature != ThothPrivacy.Feature.VOICE }.forEach { assertEquals("100.64.1.2", it.host) }
         assertEquals(ThothPrivacy.VOICE_DESTINATION, rows.first { it.feature == ThothPrivacy.Feature.VOICE }.host)
         rows.forEach { r ->

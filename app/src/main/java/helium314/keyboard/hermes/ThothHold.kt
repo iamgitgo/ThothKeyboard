@@ -13,7 +13,8 @@ enum class HoldKey(val id: String, val title: String, val help: String) {
     AI("ai", "AI key", "Hold: Ask AI, Summarize, Explain. Tap still opens the AI row."),
     CLIPBOARD("clipboard", "Clipboard key (top strip slot)", "Hold: Send to Mac (clipboard or selected text). Only when the slot is set to Clipboard."),
     SNIPPETS("snippets", "Snippets key", "Hold: Snippet folders, Save as snippet, Shortcuts list."),
-    NUMBER_ROW("numrow", "?123 key (number row)", "Hold ?123 without sliding: Number row ON or OFF, release over it to switch. Tap still opens the symbols page; press, slide to a symbol and release still types it.");
+    NUMBER_ROW("numrow", "?123 key (number row)", "Hold ?123 without sliding: Number row ON or OFF, release over it to switch. Tap still opens the symbols page; press, slide to a symbol and release still types it."),
+    IDEA("idea", "Idea bulb (top strip)", "Hold: Idea Bar (lists, park, promote), Save field text as idea. Tap still opens a new idea note in Obsidian, exactly as before. The Idea Bar never opens while the phone is locked.");
 }
 
 /** One entry of a hold menu. [network] items are greyed while the privacy kill switch is on. */
@@ -41,6 +42,8 @@ object ThothHold {
     const val SNIP_SAVE = "snip_save"
     const val SHORTCUTS = "shortcuts_list"
     const val NUMBER_ROW = "number_row"
+    const val IDEA_BAR = "idea_bar"
+    const val IDEA_FIELD = "idea_field"
 
     /** Static items per key (labels without state). Order = top-to-bottom as the user reads it. */
     fun items(key: HoldKey): List<HoldItem> = when (key) {
@@ -56,7 +59,13 @@ object ThothHold {
         HoldKey.SNIPPETS -> listOf(
             HoldItem(SNIP_FOLDERS, "Snippet folders"), HoldItem(SNIP_SAVE, "Save as snippet"), HoldItem(SHORTCUTS, "Shortcuts list"))
         HoldKey.NUMBER_ROW -> listOf(HoldItem(NUMBER_ROW, "Number row"))
+        // Idea Bar is the FIRST item (Amit 11-30); a tap on the bulb stays "new idea note in Obsidian". The old bulb long press (field text as idea) is the second item.
+        HoldKey.IDEA -> listOf(HoldItem(IDEA_BAR, "Idea Bar", network = true), HoldItem(IDEA_FIELD, "Save field text as idea"))
     }
+
+    /** The bulb's menu while the phone is locked: the Idea Bar is not offered at all (capture stays). Other keys keep their menus. */
+    fun itemsWhenLocked(key: HoldKey, items: List<HoldItem>, locked: Boolean): List<HoldItem> =
+        if (key == HoldKey.IDEA && locked) items.filter { it.id != IDEA_BAR } else items
 
     /** State shown in the labels: current language, per-app modes, clean dictation. */
     data class LabelState(val hinglish: Boolean = false, val spanish: Boolean = false, val chinese: Boolean = false, val clean: Boolean = false, val numberRow: Boolean = false)

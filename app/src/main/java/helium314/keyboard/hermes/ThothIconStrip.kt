@@ -63,14 +63,12 @@ class ThothIconStrip(context: Context, attrs: android.util.AttributeSet?) : Line
             views[item.id] = v
             addView(v)
         }
-        // Idea capture v2: permanent Idea icon. Tap = new idea note in Obsidian; long press = the field text goes into the note.
-        views["idea"]?.setOnLongClickListener {
-            it.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-            onCode?.invoke(KeyCode.HERMES_IDEA_FIELD); true
-        }
+        // Idea capture v2: permanent Idea icon. TAP = new idea note in Obsidian (unchanged). Idea Bar Phase 3: HOLD = small menu
+        // (Idea Bar first, then "Save field text as idea" = what the old long press did) through the hold-menu framework.
+        ThothHoldMenu.attachStrip(views["idea"]!!) { HoldKey.IDEA }
         // hold-menus (11-29): AI, the Clipboard slot and Snippets open a small menu on a hold; a tap is unchanged
         ThothHoldMenu.attachStrip(views["ai"]!!) { HoldKey.AI }
-        ThothHoldMenu.attachStrip(views["slot"]!!) { if (slot == ThothLayout.StripSlot.CLIPBOARD) HoldKey.CLIPBOARD else null }
+        ThothHoldMenu.attachStrip(views["slot"]!!) { when (slot) { ThothLayout.StripSlot.CLIPBOARD -> HoldKey.CLIPBOARD; ThothLayout.StripSlot.IDEA -> HoldKey.IDEA; else -> null } }
         ThothHoldMenu.attachStrip(views["snippets"]!!) { HoldKey.SNIPPETS }
         // Command layer 11-29: hold the Tools key = the whole keyboard becomes labelled tiles; a tap still opens Tools as before. No hint dot (Amit).
         ThothCommandLayer.attachTools(views["tools"]!!)
