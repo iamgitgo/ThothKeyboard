@@ -247,6 +247,7 @@ def apply_state(reg: dict, e: dict, state, now, until=None, when=None, promoted_
     elif old == "promoted" and e.get("promoted_to") == "done":
         e.pop("promoted_to", None)  # Phase 3: 'Done' was undone on the keyboard (a real promotion keeps its promoted_to record)
     e.pop("proposed_state", None)
+    e.pop("bf_pending", None)   # Phase 5: a decision (batch confirm or a single tap) ends the silent 'backfill batch' status
     e["state"] = state
     e["last_moved"] = iso(now)
     log(e, now, "state", **{"from": old, "to": state, "until": u, "when": w, "promoted_to": e.get("promoted_to") if state == "promoted" else None, "by": actor})
@@ -315,6 +316,23 @@ def note_changed(e: dict):
     return sha_hex(data) != e.get("sha256")
 
 
+def norm_body(body: bytes) -> str:
+    """Normalised body text: NFC, unified newlines, whitespace collapsed. Frontmatter is not part of identity."""
+    import unicodedata
+    t = unicodedata.normalize("NFC", body.decode("utf-8", "replace")).replace("\r\n", "\n").replace("\r", "\n")
+    return re.sub(r"\s+", " ", t).strip()
+
+
+def norm_hash(data: bytes) -> str:
+    """Identity hash of a note = sha256 of the normalised body (SPEC 'duplicate rules')."""
+    sp = split_note(data)
+    return sha_hex(norm_body(sp[1] if sp else data).encode("utf-8"))
+
+
+def is_backfill(e: dict) -> bool:
+    return bool(e.get("index_only"))
+
+
 def in_inbox(e: dict) -> bool:
     return str(e.get("path", "")).startswith(IR.INBOX_NAME + "/")
 
@@ -340,8 +358,8 @@ def build_props(area: str, topics, today_s: str, have: set) -> list:
 def apply_props(e: dict, area: str, topics, now: datetime.datetime) -> str:
     """Add organizer properties to an inbox note. Returns 'applied' or 'skipped:<reason>'.
     Never edits a changed note (the registry flags needs-rereview instead). Body is verified byte-identical before replace."""
-    if not in_inbox(e):
-        return "skipped:not-inbox"
+    if e.get("index_only") or not in_inbox(e):
+        return "skipped:not-inbox"   # Phase 5: index-only sources never get a single byte written
     data = read_note(e)
     if data is None:
         return "skipped:missing"

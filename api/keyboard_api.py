@@ -211,7 +211,19 @@ def validate_request(req: dict):
     return 200, "", text, mode, instr
 
 
+def _touch_lm_busy() -> None:
+    """Idea System Phase 5: tell the background backfill pass that the local model is serving a rewrite (it pauses ~2 min)."""
+    try:
+        p = os.environ.get("KB_LM_BUSY_FILE", os.path.expanduser("~/.hermes/locks/lm-busy"))
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "a"):
+            os.utime(p, None)
+    except OSError:
+        pass
+
+
 def rewrite(text: str, mode: str, custom_instruction: str = "") -> str:
+    _touch_lm_busy()
     body = build_body(pick_model(), text, mode, custom_instruction)
     req = urllib.request.Request(f"{LM_BASE}/chat/completions", data=json.dumps(body).encode(),
                                  headers=lm_headers())

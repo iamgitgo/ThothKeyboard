@@ -283,8 +283,8 @@ def due_for_triage(reg: dict, now: datetime.datetime) -> list:
     qm = S.quiet_minutes(reg)
     out = []
     for e in reg["ideas"]:
-        if e.get("state") != "inbox" or e.get("triage_at") or e.get("missing") or S.is_container(e):
-            continue
+        if e.get("state") != "inbox" or e.get("triage_at") or e.get("missing") or S.is_container(e) or S.is_backfill(e):
+            continue  # index-only backfill notes are triaged by ideas/backfill.py, never by the inbox pass
         if not S.is_quiet(e, now, qm):
             continue
         nt = S.parse_iso(e.get("next_try_at"))

@@ -12,6 +12,18 @@
                         no flags: build/refresh the review note + print the message text; flags: apply decisions
   map PROJECT TOPIC...  remember which topics a project's ideas belong to [--review]
   accept-change ID      note changed after review: accept the new text and queue it for triage again
+
+Phase 5 (sources + read-only backfill; notes outside _New Notes Inbox/ are INDEX-ONLY, never edited):
+  add-source PATH [--index-only]   include a folder or a note (path inside MainSync); outside the inbox it is always index-only
+  remove-source PATH               soft: stop scanning, keep entries and history
+  list-sources                     sources with state
+  scan-sources [--dry-run]         index new files (no model), follow moved files by hash, flag duplicates; idempotent
+  candidates [--refresh]           idea-looking root notes waiting for approval (--refresh = title heuristic + local model check)
+  approve-candidates IDS|all       make approved candidates index-only note sources and index them
+  report-sources                   per source: files found, indexed, skipped, duplicates flagged
+  backfill [--limit N] [--dry-run] [--any-time]   model pass over pending old notes (one at a time, window + busy-flag gated)
+  confirm-backfill [--topic T]     the ONE batch confirm: accept 'parked' for all (or one topic's) backfilled notes
+  manifest write|check             sha256 manifest of every source file: proof that no note was touched
 """
 from __future__ import annotations
 
@@ -21,12 +33,15 @@ import datetime
 import fcntl
 import os
 import sys
+import time
 
 if __package__ in (None, ""):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     __package__ = "ideas"
 
+from . import backfill as BF  # noqa: E402
 from . import signals as SG  # noqa: E402
+from . import sources as SRC  # noqa: E402
 from . import store as S  # noqa: E402
 from . import triage as T  # noqa: E402
 from . import views as V  # noqa: E402
@@ -43,7 +58,11 @@ def tick(now=None, llm=None, dry_run=False, limit=3) -> dict:
         out["messages"] = V.decide_messages(reg, now, dry_run=True)
         out["dashboard"] = "would change" if V.render_dashboard(reg, now) != _cur(S.dashboard_path()) else "unchanged"
         return out
+    t_start = time.time()
     out["triage"] = T.run(now, llm, dry_run=False, limit=limit)
+    if SRC.exists():   # Phase 5: the sources file is the on/off switch; no model, no messages from this part
+        SRC.run_scan(now)
+        out["backfill"] = BF.run_pass(now, llm, started=t_start)
 
     def life(reg):
         out["parked"] = V.auto_park(reg, now)
@@ -139,6 +158,28 @@ def main(argv=None, now=None, llm=None, out=print) -> int:
     p.add_argument("--review", action="store_true")
     p = sub.add_parser("accept-change")
     p.add_argument("id")
+    p = sub.add_parser("add-source")
+    p.add_argument("path")
+    p.add_argument("--index-only", action="store_true")
+    p = sub.add_parser("remove-source")
+    p.add_argument("path")
+    sub.add_parser("list-sources")
+    p = sub.add_parser("scan-sources")
+    p.add_argument("--dry-run", action="store_true")
+    p = sub.add_parser("candidates")
+    p.add_argument("--refresh", action="store_true")
+    p.add_argument("--all", action="store_true", help="also list the root notes that were NOT flagged")
+    p = sub.add_parser("approve-candidates")
+    p.add_argument("ids")
+    sub.add_parser("report-sources")
+    p = sub.add_parser("backfill")
+    p.add_argument("--limit", type=int, default=BF.TICK_LIMIT)
+    p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--any-time", action="store_true")
+    p = sub.add_parser("confirm-backfill")
+    p.add_argument("--topic")
+    p = sub.add_parser("manifest")
+    p.add_argument("what", choices=("write", "check"))
     a = ap.parse_args(argv)
     now = now or datetime.datetime.now()
     try:
@@ -178,7 +219,7 @@ def main(argv=None, now=None, llm=None, out=print) -> int:
 
             def fn(reg):
                 for e in S.visible(reg):
-                    if e.get("state") == "triaged" and e.get("proposed_state"):
+                    if e.get("state") == "triaged" and e.get("proposed_state") and not e.get("bf_pending"):
                         if a.all or any(str(e["client_id"]).startswith(i) for i in a.ids):
                             S.apply_state(reg, e, e["proposed_state"], now, actor="cli")
                             done.append(V.sid(e))
@@ -221,6 +262,72 @@ def main(argv=None, now=None, llm=None, out=print) -> int:
                 S.log(e, now, "change-accepted")
             S.mutate(fn)
             out("accepted: will be triaged again after the quiet period")
+        elif a.cmd == "add-source":
+            r = SRC.add_source(a.path, now, True)
+            out("%s: %s (%s, index-only; run scan-sources or wait for the next tick)" % (r["action"], r["source"]["path"], r["source"]["kind"]))
+        elif a.cmd == "remove-source":
+            out("removed (soft; entries and history kept): %s" % SRC.remove_source(a.path, now)["removed"])
+            V.write_dashboard(S.read(), now)
+        elif a.cmd == "list-sources":
+            for r in SRC.load(now)["sources"]:
+                out("%s  [%s%s]  %s  added %s%s" % (r["path"], r["kind"], ", index-only" if r["index_only"] else ", properties on",
+                                                   "active" if r.get("active", True) else "REMOVED", str(r.get("added_at"))[:10],
+                                                   "" if SRC.exists() else "  (default, not saved yet)"))
+        elif a.cmd == "scan-sources":
+            r = SRC.run_scan(now, a.dry_run)
+            out(("DRY RUN (nothing written): " if a.dry_run else "") + "new %d, followed (moved) %d, changed-on-disk %d, missing %d, back %d, entries with a possible duplicate %d" % (
+                len(r["new"]), len(r["followed"]), len(r["changed"]), len(r["missing"]), len(r["back"]), r["possible_duplicate"]))
+            for p, v in r["per_source"].items():
+                out("  %s: found %d, with text %d, skipped %s" % (p, v["found"], v["files"], {k: n for k, n in v["skipped"].items() if n} or "none"))
+            if not a.dry_run:
+                V.write_dashboard(S.read(), now)
+        elif a.cmd == "candidates":
+            if a.refresh:
+                out("refreshed: %s" % SRC.refresh_candidates(now, llm))
+            doc = SRC.load(now)
+            cs = SRC.list_candidates(doc)
+            if a.all:
+                for c in doc["candidates"]:
+                    if not c.get("idea"):
+                        out("not flagged: %s  - %s" % (c["title"], c.get("reason", "")))
+            for i, c in enumerate(cs, 1):
+                out("%d. %s  %s  - %s%s" % (i, c["id"], c["title"], c.get("reason", ""), "  [APPROVED]" if c.get("approved") else ""))
+            out("%d idea-looking root notes (%d approved). Approve: ideas-cli approve-candidates 1,3 | all. Nothing is indexed until you do." % (
+                len(cs), sum(1 for c in cs if c.get("approved"))))
+        elif a.cmd == "approve-candidates":
+            r = SRC.approve_candidates(a.ids, now)
+            SRC.run_scan(now)
+            V.write_dashboard(S.read(), now)
+            out("approved %d: %s" % (len(r["approved"]), "; ".join(r["approved"])))
+        elif a.cmd == "report-sources":
+            doc = SRC.load(now)
+            for ln in SRC.format_report(SRC.source_stats(S.read(), doc, now), doc.get("last_scan")):
+                out(ln)
+        elif a.cmd == "backfill":
+            r = BF.run_pass(now, llm, a.limit, ignore_window=a.any_time, dry_run=a.dry_run)
+            out("%sbackfill: done %d, failed %d, near-duplicate checks %d, still pending %d, model %.0fs%s" % (
+                "DRY RUN " if a.dry_run else "", len(r["done"]), len(r["failed"]), len(r["dups"]), r["pending"], r["secs"],
+                (" (skipped: %s)" % r["skipped"]) if r["skipped"] else ""))
+            for d in r["failed"]:
+                out("  failed %s: %s" % (d["id"], d.get("why")))
+            if not a.dry_run:
+                V.write_dashboard(S.read(), now)
+        elif a.cmd == "confirm-backfill":
+            r = BF.confirm_backfill(now, a.topic)
+            V.write_dashboard(S.read(), now)
+            out("confirmed %d backfilled ideas as parked%s" % (r["confirmed"], (" (topic %s)" % a.topic) if a.topic else ""))
+        elif a.cmd == "manifest":
+            if a.what == "write":
+                r = SRC.write_manifest(now)
+                out("manifest written: %d files -> %s" % (r["count"], r["path"]))
+            else:
+                r = SRC.check_manifest(now)
+                out("manifest check: %d files, changed %d, missing %d, new (not in manifest) %d -> %s" % (
+                    r["checked"], len(r["changed"]), len(r["missing"]), len(r["new"]), "OK, byte-identical" if r["ok"] else "MISMATCH"))
+                for p in r["changed"] + r["missing"]:
+                    out("  !! " + p)
+                if not r["ok"]:
+                    return 3
     except S.IdeaError as ex:
         out("error: %s" % ex)
         return 2

@@ -67,7 +67,7 @@ def _tab(e: dict) -> str:
 
 
 def counts(reg: dict) -> dict:
-    vis = [e for e in S.visible(reg) if e.get("state") in LIVE]
+    vis = [e for e in S.visible(reg) if e.get("state") in LIVE and not e.get("bf_pending")]
     return {t: sum(1 for e in vis if _tab(e) == t) for t in ("inbox", "decide", "active", "parked")}
 
 
@@ -95,7 +95,7 @@ def list_ideas(state="all", q="", limit=None) -> dict:
     n = parse_limit(limit)
     qq = clean_q(q)
     reg = S.read()
-    rows = [e for e in S.visible(reg) if e.get("state") in LIVE and (state == "all" or _tab(e) == state)]
+    rows = [e for e in S.visible(reg) if e.get("state") in LIVE and not e.get("bf_pending") and (state == "all" or _tab(e) == state)]
     if qq:
         def hit(e):
             bag = " ".join([S.title_of(e), str(e.get("area") or "")] + list(e.get("topics") or [])).lower()
