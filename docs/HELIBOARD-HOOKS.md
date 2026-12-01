@@ -75,3 +75,7 @@ New Thoth files only otherwise (`ThothIdea*.kt`, `ThothLockGuard.kt`). Core file
 3. `keyboard/KeyboardActionListenerImpl.kt` `onCodeInput`: right after HeliBoard's own `mIsLocked && isIsBlockedWhenLocked` check, the same codes (Settings, Clipboard, Clipboard paste, floating window) are also refused when `ThothLockGuard.locked(latinIME)` is true. HeliBoard's flag is `isDeviceLocked` read once per settings load; ours also checks `isKeyguardLocked` and asks on every key.
 
 Thoth-side guard points (not core): `HermesController.open()` (every panel except the ?123 chip row and the idea confirm row), `commandRun()` (every Command layer item), `holdSelect()` (every hold-menu item), `sendCode()` (clipboard). To remove: delete the two core lines above; the Thoth ones are in `ThothLockGuard` calls.
+
+## Idea System Phase 3: Idea Bar + Ideas list (branch idea-bar)
+New Thoth files only: `hermes/ThothIdeaBar.kt` (pure logic), `hermes/ThothIdeaPanel.kt` (Android glue).
+Touched Thoth-owned files (no HeliBoard core file touched): `HermesController.kt` (Page.IDEABAR, overflow chip, onFieldChanged wipe), `ThothHold.kt` / `ThothHoldMenu.kt` (HoldKey.IDEA: Idea Bar first, field-text save second, Idea Bar hidden while locked), `ThothLockGuard.kt`, `ThothIconStrip.kt` (bulb hold menu; tap unchanged), `ThothCommand.kt` (tile I > Idea Bar), `ThothPanels.kt` (Back closes the list), `ThothPrivacy.kt` (idea_bar counter).
