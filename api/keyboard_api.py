@@ -3,6 +3,8 @@
 
 POST /v1/capture {text,tags} | /v1/remind {text,confirm} | /v1/project_note {id,text} | /v1/vault_search {q} | /v1/ocr (JPEG/PNG body) | GET /v1/projects  (Thoth F, see obsidian_routes.py)
 POST /v1/idea      {id,text,source} -> {"ok","saved","duplicate"}  (write-only into MainSync/_New Notes Inbox/ + ideas-registry.json, idempotent by id)
+GET  /v1/ideas?state=inbox|decide|active|parked|all&q=&limit=  (Phase 3, read-only list: id/title/topics/area/state/score/parked_until/wake_condition/created/file, max 100 rows, never a note body)
+POST /v1/ideas/review {topic} | /v1/idea/{id}/state | /v1/idea/{id}/assist {kind} | /v1/idea/{id}/promote {kind,bot,when,confirm}  (ideas/bar.py; promote writes ONLY with confirm=true)
 POST /v1/stt       WAV body (16 kHz mono PCM16, max 1 MB) -> {"text": "roman Hinglish"}  (Whisper on the Mac, nothing stored)
 POST /v1/rewrite   {"text": "...", "mode": "fix|shorter|hinglish|translate|translate_es|translate_en|polite|firm|casual|expand|reply|telegram|custom",
                     "custom_instruction": "... (only used when mode=custom, capped at 500 chars)"}
@@ -26,7 +28,9 @@ import stt_route   # Hinglish dictation: POST /v1/stt (Mac Whisper)
 import idea_routes  # Idea System: POST /v1/idea (write-only capture into MainSync/_New Notes Inbox/)
 from ideas import store as ideas_store  # Idea System Phase 2: POST /v1/idea/{id}/state (registry only)
 from ideas import views as ideas_views
+from ideas import bar as ideas_bar  # Idea System Phase 3: list / review / assist / promote for the keyboard Idea Bar
 IDEA_STATE_RE = __import__("re").compile(r"^/v1/idea/([A-Za-z0-9_-]{4,64})/state$")
+IDEA_ACT_RE = __import__("re").compile(r"^/v1/idea/([A-Za-z0-9_-]{4,64})/(assist|promote)$")
 import obsidian_routes as obs  # Thoth F: capture / remind / project note / vault search / OCR
 import write_modes as WM  # Thoth E: writing-helper modes (Chinese, summarize, explain, ask, email, continue, tone, dictate_clean)
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -284,6 +288,19 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e:
                 print(f"clip list ERR {type(e).__name__}", flush=True)
                 return self._send(502, {"error": "clipboard unavailable"})
+        if self.path.split("?", 1)[0] == "/v1/ideas":  # Idea Phase 3: read-only list, titles/ids only. Never logs anything.
+            if not self._authed():
+                return self._send(401, {"error": "bad token"})
+            try:
+                from urllib.parse import parse_qs
+                qs = parse_qs(self.path.partition("?")[2], keep_blank_values=True)
+                one = lambda k, d="": (qs.get(k) or [d])[0]
+                return self._send(200, ideas_bar.list_ideas(one("state", "all"), one("q"), one("limit") or None))
+            except idea_routes.IdeaError as e:
+                return self._send(400, {"error": str(e)[:60]})
+            except Exception as e:
+                print(f"ideas list ERR {type(e).__name__}", flush=True)
+                return self._send(502, {"error": "ideas unavailable"})
         if self.path == "/v1/projects":  # Thoth F: picker list from Projects/_Projects.md (read only, names only)
             if not self._authed():
                 return self._send(401, {"error": "bad token"})
@@ -379,6 +396,34 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(404 if msg == "no such idea" else 400, {"error": msg[:60]})
         except Exception as e:
             print(f"idea state ERR {type(e).__name__}", flush=True)
+            return self._send(502, {"error": "failed"})
+
+    def _idea_bar(self, kind, ref=None):
+        """Phase 3 POSTs: 'review' {topic}, 'assist' {kind}, 'promote' {kind,bot,when,confirm}. Small JSON in, short text out.
+        Nothing logged except the route name + status (never ids, titles, topics, paths)."""
+        try:
+            n = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            n = 0
+        if n <= 0 or n > 4000:
+            return self._send(400, {"error": "bad size"})
+        try:
+            req = json.loads(self.rfile.read(n))
+            if not isinstance(req, dict):
+                raise idea_routes.IdeaError("bad json")
+            if kind == "review":
+                out = ideas_bar.review(req.get("topic"))
+            elif kind == "assist":
+                out = ideas_bar.assist(ref, req.get("kind"))
+            else:
+                out = ideas_bar.promote(ref, req.get("kind"), req.get("bot"), req.get("when"), req.get("confirm"))
+            print(f"idea {kind} 200", flush=True)
+            return self._send(200, out)
+        except (idea_routes.IdeaError, ValueError) as e:
+            msg = str(e) if isinstance(e, idea_routes.IdeaError) else "bad json"
+            return self._send(404 if msg == "no such idea" else 400, {"error": msg[:60]})
+        except Exception as e:
+            print(f"idea {kind} ERR {type(e).__name__}", flush=True)
             return self._send(502, {"error": "failed"})
 
     def _ocr(self):
@@ -478,6 +523,15 @@ class Handler(BaseHTTPRequestHandler):
             if not self._authed():
                 return self._send(401, {"error": "bad token"})
             return self._idea_state(m_state.group(1))
+        if self.path == "/v1/ideas/review":  # Idea Phase 3: 'Review this topic' (runs the existing review_topic flow)
+            if not self._authed():
+                return self._send(401, {"error": "bad token"})
+            return self._idea_bar("review")
+        m_act = IDEA_ACT_RE.match(self.path)
+        if m_act:  # Idea Phase 3: Title/Clarify/Related/Next step (assist) and Promote (preview, then confirm)
+            if not self._authed():
+                return self._send(401, {"error": "bad token"})
+            return self._idea_bar(m_act.group(2), m_act.group(1))
         if self.path == "/v1/idea":  # Idea System: write-only capture into MainSync/_New Notes Inbox/
             if not self._authed():
                 return self._send(401, {"error": "bad token"})
