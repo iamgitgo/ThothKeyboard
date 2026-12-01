@@ -79,3 +79,5 @@ Thoth-side guard points (not core): `HermesController.open()` (every panel excep
 ## Idea System Phase 3: Idea Bar + Ideas list (branch idea-bar)
 New Thoth files only: `hermes/ThothIdeaBar.kt` (pure logic), `hermes/ThothIdeaPanel.kt` (Android glue).
 Touched Thoth-owned files (no HeliBoard core file touched): `HermesController.kt` (Page.IDEABAR, overflow chip, onFieldChanged wipe), `ThothHold.kt` / `ThothHoldMenu.kt` (HoldKey.IDEA: Idea Bar first, field-text save second, Idea Bar hidden while locked), `ThothLockGuard.kt`, `ThothIconStrip.kt` (bulb hold menu; tap unchanged), `ThothCommand.kt` (tile I > Idea Bar), `ThothPanels.kt` (Back closes the list), `ThothPrivacy.kt` (idea_bar counter).
+
+Follow-up 12-01 (t_0427d066): still no HeliBoard core file touched. Changed Thoth-owned `ThothIdeaPanel.kt` only: a busy bar with Cancel for the model actions (`assistToken` drops a cancelled or superseded answer) and readable accent chips in light mode (falls back to the key text colour when the Enter-icon colour has contrast below 3:1 on the accent).

@@ -199,9 +199,17 @@ object ThothIdeaPanel {
         }
     }
 
+    /** Bumped by every assist and by Cancel: an answer that arrives for an older token is dropped unseen. */
+    private var assistToken = 0
+
     private fun assist(c: ThothIdeaBar.Cmd.Assist) {
-        toast("Asking the Mac\u2026")
+        val token = ++assistToken
+        // The local model can need up to a minute when it is busy (client timeout 90 s): a busy bar with Cancel instead of a 2 s toast.
+        showBar("Asking the Mac\u2026", "The local model can take up to a minute when it is busy.",
+            listOf("Cancel" to { assistToken++; HermesController.dismissIdeaResult(); redraw(); HermesController.redrawIdeaBar() }))
         net({ ep, tk -> HermesMac.ideaAssist(ep, tk, c.idea.id, c.kind) }) { r ->
+            if (token != assistToken) return@net // cancelled or replaced by a newer request
+            r.onFailure { HermesController.dismissIdeaResult() }
             r.onSuccess { text ->
                 val title = when (c.kind) { "title" -> "Title suggestion"; "clarify" -> "Clarify"; "related" -> "Related"; else -> "Next step" }
                 showBar(title, text, listOf("Copy" to { HermesController.copyToClipboard(text) }, "Dismiss" to { HermesController.dismissIdeaResult() }))
@@ -347,7 +355,9 @@ object ThothIdeaPanel {
         }
         val colors = Settings.getValues().mColors
         val text = colors.get(ColorType.KEY_TEXT); val hint = colors.get(ColorType.KEY_HINT_TEXT)
-        val accent = colors.get(ColorType.ACTION_KEY_BACKGROUND); val onAccent = colors.get(ColorType.ACTION_KEY_ICON)
+        val accent = colors.get(ColorType.ACTION_KEY_BACKGROUND)
+        // Light theme: the Enter-key icon colour (white) is unreadable on the pale accent; fall back to the normal key text when contrast < 3:1.
+        val onAccent = colors.get(ColorType.ACTION_KEY_ICON).let { if (androidx.core.graphics.ColorUtils.calculateContrast(it or 0xFF000000.toInt(), accent or 0xFF000000.toInt()) >= 3.0) it else text }
         val chipBg = colors.get(ColorType.FUNCTIONAL_KEY_BACKGROUND)
         col.removeAllViews()
 
