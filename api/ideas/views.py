@@ -16,6 +16,7 @@ import re
 
 from . import signals as SG
 from . import store as S
+from . import threads as TH
 
 REVIEW_TOP = 7
 MONTHLY_MAX = 3
@@ -105,6 +106,7 @@ def render_dashboard(reg: dict, now: datetime.datetime) -> str:
     L.append("Inbox %d | Triaged %d | Active %d | Parked %d | Promoted %d | Dropped %d" % tuple(counts[s] for s in S.STATES)
              + ((" | Backfilled, waiting for your batch confirm %d" % len(bf_pend)) if bf_pend else ""))
     L.append("")
+    L += TH.dashboard_section(reg)   # Phase 6: threads first, loose notes in the lists below
 
     inbox = sorted([e for e in ideas if e.get("state") == "inbox"], key=lambda e: e.get("created") or "")
     L += ["## Inbox (oldest first)", ""]
@@ -291,8 +293,11 @@ def gather(reg: dict, topic: str) -> list:
 
 def build_review(reg: dict, topic: str, now: datetime.datetime) -> dict:
     items = gather(reg, topic)
+    heads = {}
+    if TH.live_threads(reg):   # Phase 6: threads first (name, member count, best score), loose notes below
+        items, heads = TH.review_order(reg, items)
     top, rest = items[:REVIEW_TOP], items[REVIEW_TOP:]
-    return {"topic": topic, "total": len(items), "parked": sum(1 for e, _ in items if e.get("state") == "parked"),
+    return {"topic": topic, "heads": {k: v for k, v in heads.items() if k < len(top)}, "total": len(items), "parked": sum(1 for e, _ in items if e.get("state") == "parked"),
             "top": top, "rest": rest, "ids": [e["client_id"] for e, _ in top]}
 
 
@@ -316,6 +321,8 @@ def render_review(rv: dict, now: datetime.datetime) -> str:
          "> Generated, overwritten each time. Decide with Hermes (say: do now 1 and 3, later 2, drop 4) or `ideas-cli review-topic \"%s\" --do 1,3 --later 2 --drop 4`." % S.one_line(t, 40),
          "", "%d ideas on this topic (%d parked). Showing the best %d by score." % (rv["total"], rv["parked"], len(rv["top"])), ""]
     for i, (e, flag) in enumerate(rv["top"], 1):
+        if (i - 1) in rv.get("heads", {}):
+            L.append(rv["heads"][i - 1])
         sc = e.get("score") or {}
         L.append("%d. %s `%s` - %s%s" % (i, link(e), sid(e), e.get("state"), (" (" + wake_text(e) + ")") if e.get("state") == "parked" else ""))
         det = []

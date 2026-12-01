@@ -24,6 +24,14 @@ Phase 5 (sources + read-only backfill; notes outside _New Notes Inbox/ are INDEX
   backfill [--limit N] [--dry-run] [--any-time]   model pass over pending old notes (one at a time, window + busy-flag gated)
   confirm-backfill [--topic T]     the ONE batch confirm: accept 'parked' for all (or one topic's) backfilled notes
   manifest write|check             sha256 manifest of every source file: proof that no note was touched
+
+Phase 6 (threads: related notes = one big idea; the AI proposes, Amit confirms per thread; index-only):
+  threads list | show ID | confirm ID | rename ID NAME | split ID NOTE... [--name N] | merge ID ID | reject ID | move NOTE ID
+  threads pilot [--reselect]       the ~20 pilot notes (strongest links)
+  threads run [--all] [--no-model] pilot run (default); --all only works after `threads run-all on` (Hermes, on Amit's say-so)
+  threads run-all on|off           the switch threads.run_all (default off)
+  threads eval [--no-model]        precision of each similarity signal on the labelled mini-set
+  threads refresh                  regenerate Idea Threads/ notes + canvas + dashboard from the registry
 """
 from __future__ import annotations
 
@@ -43,6 +51,7 @@ from . import backfill as BF  # noqa: E402
 from . import signals as SG  # noqa: E402
 from . import sources as SRC  # noqa: E402
 from . import store as S  # noqa: E402
+from . import threads as TH  # noqa: E402
 from . import triage as T  # noqa: E402
 from . import views as V  # noqa: E402
 
@@ -65,6 +74,8 @@ def tick(now=None, llm=None, dry_run=False, limit=3) -> dict:
         out["backfill"] = BF.run_pass(now, llm, started=t_start)
 
     def life(reg):
+        if any(t["status"] == "confirmed" for t in reg.get("threads", [])):
+            TH.match_all_new(reg)   # Phase 6: 'belongs to thread X?' proposals only; never joins a thread by itself
         out["parked"] = V.auto_park(reg, now)
         out["messages"] = V.decide_messages(reg, now)
     S.mutate(life)
@@ -180,6 +191,13 @@ def main(argv=None, now=None, llm=None, out=print) -> int:
     p.add_argument("--topic")
     p = sub.add_parser("manifest")
     p.add_argument("what", choices=("write", "check"))
+    p = sub.add_parser("threads")
+    p.add_argument("action", choices=("list", "show", "confirm", "rename", "split", "merge", "reject", "move", "run", "run-all", "pilot", "eval", "refresh"))
+    p.add_argument("args", nargs="*")
+    p.add_argument("--no-model", action="store_true")
+    p.add_argument("--all", action="store_true")
+    p.add_argument("--reselect", action="store_true")
+    p.add_argument("--name")
     a = ap.parse_args(argv)
     now = now or datetime.datetime.now()
     try:
@@ -328,9 +346,76 @@ def main(argv=None, now=None, llm=None, out=print) -> int:
                     out("  !! " + p)
                 if not r["ok"]:
                     return 3
+        elif a.cmd == "threads":
+            return threads_cmd(a, now, llm, out)
     except S.IdeaError as ex:
         out("error: %s" % ex)
         return 2
+    return 0
+
+
+def threads_cmd(a, now, llm, out) -> int:
+    """Phase 6: Hermes runs these when Amit answers in chat. Nothing here joins or confirms anything by itself."""
+    act, args = a.action, a.args
+
+    def need(n, usage):
+        if len(args) < n:
+            raise S.IdeaError("usage: ideas-cli threads " + usage)
+    if act == "list":
+        for ln in TH.list_lines(S.read()):
+            out(ln)
+        m = TH.tmeta(S.read())
+        out("run_all=%s, pilot notes=%d" % (m["run_all"], len(m["pilot"])))
+    elif act == "show":
+        need(1, "show <id>")
+        for ln in TH.show_lines(S.read(), args[0]):
+            out(ln)
+    elif act == "confirm":
+        need(1, "confirm <id>")
+        out("confirmed: %s" % TH.confirm(args[0], now))
+    elif act == "rename":
+        need(2, "rename <id> <new name>")
+        out("renamed: %s" % TH.rename(args[0], " ".join(args[1:]), now))
+    elif act == "split":
+        need(2, "split <id> <note-id> <note-id>... [--name NAME]")
+        out("split: %s" % TH.split(args[0], args[1:], now, a.name))
+    elif act == "merge":
+        need(2, "merge <id> <id>")
+        out("merged: %s" % TH.merge(args[0], args[1], now))
+    elif act == "reject":
+        need(1, "reject <id>")
+        out("rejected: %s" % TH.reject(args[0], now))
+    elif act == "move":
+        need(2, "move <note-id> <thread-id>")
+        out("moved: %s" % TH.move(args[0], args[1], now))
+    elif act == "pilot":
+        reg = S.read()
+        if args:   # hand-picked pilot: note ids (prefixes) or file-name prefixes; replaces the automatic pick
+            ids = [S.find(reg, r)["client_id"] for r in args]
+            S.mutate(lambda r: TH.tmeta(r).__setitem__("pilot", ids))
+        elif a.reselect or not TH.tmeta(reg)["pilot"]:
+            ids = TH.pick_pilot(reg)
+            S.mutate(lambda r: TH.tmeta(r).__setitem__("pilot", ids))
+        byid = {e["client_id"]: e for e in S.read()["ideas"]}
+        for i in TH.tmeta(S.read())["pilot"]:
+            out("%s  %s" % (i[:12], S.title_of(byid[i])))
+    elif act == "run-all":
+        need(1, "run-all on|off")
+        if args[0] not in ("on", "off"):
+            raise S.IdeaError("on or off")
+        S.mutate(lambda r: TH.tmeta(r).__setitem__("run_all", args[0] == "on"))
+        out("threads.run_all = %s" % (args[0] == "on"))
+    elif act == "run":
+        r = TH.run(now, llm, "all" if a.all else "pilot", use_model=not a.no_model)
+        out("threads run (%s): scope %d notes, %d pairs compared, %d model calls (%d failed); new %d, kept %d, updated %d; written %s" % (
+            "all" if a.all else "pilot", r["scope"], r["pairs"], r["model_calls"], r["failed"], len(r["new"]), len(r["kept"]), len(r["updated"]), r["written"]["canvases"]))
+    elif act == "refresh":   # regenerate the notes/canvas/dashboard from the registry (no model)
+        out("refreshed: %s" % TH.write_outputs(S.read(), now))
+        V.write_dashboard(S.read(), now)
+    elif act == "eval":
+        from . import threads_eval as TE
+        for ln in TE.evaluate(llm, use_model=not a.no_model):
+            out(ln)
     return 0
 
 
