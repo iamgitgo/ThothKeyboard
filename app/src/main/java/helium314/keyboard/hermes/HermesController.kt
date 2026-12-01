@@ -32,7 +32,7 @@ object HermesController {
     // Thoth E: WRITE / TRANS / EXPLAIN = the grouped writing helpers under More; TONE = the formal-to-casual slider
     // Thoth F: VAULT = Hermes + Obsidian page (Capture, Remind, Project note, Find note, Dates, Photo to text, Voice note)
     private enum class Page { MAIN, MORE, TOOLS, SNIPPETS, BLANKS, SEND, SHORTCUTS, MAC, CLIPS, OVERFLOW, WRITE, TRANS, EXPLAIN, TONE, VAULT, CAPTURE, PROJECTS, DATES, VNOTE, EDIT, COPIED,
-        HOLD, SAVESNIP, TXTSHORT, SYMBOLS, CONFIRM, IDEABAR } // IDEABAR = Idea System Phase 3 (chips; the list panel is ThothIdeaPanel); hold-menus 11-29: HOLD = status row for a hold action, SAVESNIP = folder picker, TXTSHORT = text shortcut list, SYMBOLS = chip row on the ?123 page; Command layer: CONFIRM = "Send?" row for items with a real side effect
+        HOLD, SAVESNIP, TXTSHORT, SYMBOLS, CONFIRM, IDEABAR, OBSIDIAN, TEMPLATES } // OBSIDIAN / TEMPLATES = Idea System Phase 4 (Obsidian helper row, templates panel); IDEABAR = Idea System Phase 3 (chips; the list panel is ThothIdeaPanel); hold-menus 11-29: HOLD = status row for a hold action, SAVESNIP = folder picker, TXTSHORT = text shortcut list, SYMBOLS = chip row on the ?123 page; Command layer: CONFIRM = "Send?" row for items with a real side effect
 
     // Command layer: the confirm row for Send to Hermes / Open Loops / Mac (release alone never sends)
     private var confirmTitle = ""
@@ -102,13 +102,14 @@ object HermesController {
     fun anchorView(): View? = anchor?.get()
 
     /** True while one of our rows (Tools / Snippets / Send / ...) is open; used by the Back gesture handler. */
-    val isOpen get() = popup != null && page != Page.SYMBOLS // the ?123 chip row is not a row the Back gesture should close first
+    val isOpen get() = popup != null && page != Page.SYMBOLS && page != Page.OBSIDIAN // the ?123 chip row and the always-on Obsidian row are not rows the Back gesture should close first
 
     /** called when the user switches to another text field / the keyboard is hidden */
     fun onFieldChanged() {
         ThothCommandLayer.close() // Command layer never carries over to another field
         ThothIdeaPanel.onKeyboardStart() // Idea list never carries over either; a locked phone drops the in-memory list at once
         ThothDateChips.hide(); editAuto = false; editClosedFor = null; lastSelHasText = false; prefilled.clear() // Thoth G
+        obsClosed = false // Idea System Phase 4: the Obsidian row comes back in every new field
         ThothVoice.cancel() // v2c: dictation never carries over to another field
         ThothVoiceNote.cancel() // Thoth F: a voice note never carries over to another field either
         dismiss()
@@ -221,7 +222,7 @@ object HermesController {
     // ================================================================================================================
 
     /** Remembers the live keyboard + connection so a hold on a keyboard key (space, mic) can act without a prior open(). */
-    fun bind(ime: LatinIME, connection: RichInputConnection) { lastIme = WeakReference(ime); lastConn = WeakReference(connection) }
+    fun bind(ime: LatinIME, connection: RichInputConnection) { lastIme = WeakReference(ime); lastConn = WeakReference(connection); obsAutoOpen(ime) }
 
     /** Password / e-mail field, banking-payment app, or no field at all: no hold menu opens. */
     fun holdFieldBlocked(): Boolean { val ime = lastIme?.get() ?: return true; return isBlocked(ime) }
@@ -274,6 +275,7 @@ object HermesController {
             }
             ThothHold.SEND_MAC -> { openFresh(ime, conn, Page.HOLD); if (popup != null) sendClipToMac(view, ime, conn) }
             ThothHold.SNIP_FOLDERS -> openFresh(ime, conn, Page.SNIPPETS)
+            ThothHold.TEMPLATES -> openFresh(ime, conn, Page.TEMPLATES)
             ThothHold.SNIP_SAVE -> openFresh(ime, conn, Page.SAVESNIP)
             ThothHold.SHORTCUTS -> openFresh(ime, conn, Page.TXTSHORT)
             // ?123 hold: the press already opened the symbols page, so after the switch go back to the letters
@@ -363,6 +365,7 @@ object HermesController {
             Act.PINNED -> sendCode(ime, KeyCode.CLIPBOARD)
             Act.REMIND -> withRow(Page.COPIED) { remindParse(view, ime, conn) }
             Act.SNIPPETS -> openFresh(ime, conn, Page.SNIPPETS)
+            Act.TEMPLATES -> openFresh(ime, conn, Page.TEMPLATES)
             Act.SELECTION -> { editAuto = false; openFresh(ime, conn, Page.EDIT) }
             Act.TRANSLATE_COPIED -> withRow(Page.COPIED) { translateCopied(view, ime, conn) }
             Act.UNDO -> { if (!ThothTyping.on(ThothTyping.Opt.UNDO_REDO)) return "Undo is off in Thoth Keyboard > Typing"; code(KeyCode.UNDO) }
@@ -401,6 +404,7 @@ object HermesController {
         Page.CAPTURE -> if (home == Page.CAPTURE) null else Page.VAULT
         Page.PROJECTS -> Page.VAULT
         Page.DATES -> datesBack
+        Page.TEMPLATES -> if (home == Page.TEMPLATES) null else home // opened from the Obsidian row (or Snippets): Back returns there
         else -> null
     }
 
@@ -496,7 +500,7 @@ object HermesController {
         // v2b: the close button stays pinned at the right end (the icon strip, and with it the AI toggle, is covered while the row is open)
         val close = chip(view, "\u2715").apply {
             contentDescription = "Close"
-            setOnClickListener { if (page == Page.EDIT) rememberEditClose(connection); dismiss() }
+            setOnClickListener { if (page == Page.EDIT) rememberEditClose(connection); if (home == Page.OBSIDIAN) obsClosed = true; dismiss() }
             elevation = dp(view, 4).toFloat()
             layoutParams = android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 gravity = Gravity.END or Gravity.CENTER_VERTICAL; setMargins(dp(view, 3), 0, dp(view, 8), 0)
@@ -734,6 +738,7 @@ object HermesController {
                 add("Cut", tool = true) { editKey(ime, KeyCode.CLIPBOARD_CUT, "Cut") }
                 add("Copy", tool = true) { editKey(ime, KeyCode.CLIPBOARD_COPY, "Copied") }
                 add("Paste", tool = true) { editKey(ime, KeyCode.CLIPBOARD_PASTE, "Pasted") }
+                add("Save as template", tool = true) { startSaveTemplate(view, ime, connection) } // Phase 4: the selected text becomes a template (preview first)
                 if (ThothTyping.on(ThothTyping.Opt.UNDO_REDO)) {
                     add("\u21B6 Undo") { editKey(ime, KeyCode.UNDO, "Undo sent") }
                     add("\u21B7 Redo") { editKey(ime, KeyCode.REDO, "Redo sent") }
@@ -779,6 +784,40 @@ object HermesController {
                 val steps = if (ThothIdeaPanel.isOpen) emptyList() else ThothIdeaPanel.stepOptions()
                 (if (steps.isNotEmpty() && ThothIdeaPanel.flow.step != ThothIdeaBar.Flow.Step.NONE) steps else ThothIdeaPanel.barOptions())
                     .forEach { o -> add(o.label, accent = o.accent, tool = o.tool) { o.tap() } }
+            }
+            Page.OBSIDIAN -> { // Idea System Phase 4: Obsidian helper row (only ever opened while the focused app is md.obsidian; every tap edits the note through the InputConnection)
+                fun obs(label: String, accent: Boolean = false, tool: Boolean = false, op: (ObsCtx) -> ObsEdit?) = add(label, accent, tool) { obsRun(ime, op) }
+                obs("[[ ]]", accent = true) { ThothObsidianEdit.wikilink(it) }
+                obs("#") { ThothObsidianEdit.tag() }
+                obs("- [ ]") { ThothObsidianEdit.checkbox(it) }
+                obs("Task \u2713", tool = true) { ThothObsidianEdit.taskToggle(it) }
+                obs("H") { ThothObsidianEdit.headingCycle(it) }
+                obs("B") { ThothObsidianEdit.bold(it) }
+                obs("I") { ThothObsidianEdit.italic(it) }
+                obs("Code") { ThothObsidianEdit.code(it) }
+                obs("Quote") { ThothObsidianEdit.quote(it) }
+                obs("Callout") { ThothObsidianEdit.callout(it) }
+                add("Find [[", tool = true) { findNote(view, ime, connection) }
+                obs("Daily", tool = true) { ObsEdit(0, 0, ThothObsidianEdit.dailyLink(java.util.Calendar.getInstance())) }
+                obs("Stamp", tool = true) { ThothObsidianEdit.timeBullet(it, java.util.Calendar.getInstance()) }
+                obs("\u2192", tool = true) { ThothObsidianEdit.indent(it) }
+                obs("\u2190", tool = true) { ThothObsidianEdit.outdent(it) }
+                obs("\u2191", tool = true) { ThothObsidianEdit.moveUp(it) }
+                obs("\u2193", tool = true) { ThothObsidianEdit.moveDown(it) }
+                obs("Dup", tool = true) { ThothObsidianEdit.duplicateLine(it) }
+                obs("Del", tool = true) { ThothObsidianEdit.deleteLine(it) }
+                add("Templates \u25B8", accent = true) { statusText = ""; go(Page.TEMPLATES) }
+                add("Save as template", tool = true) { startSaveTemplate(view, ime, connection) }
+                add("Pin to home", tool = true) { pinNote(view, ime) }
+                add("AI \u2728") { open(ime, connection, Page.MAIN) }
+                add("Tools", tool = true) { open(ime, connection, Page.TOOLS) }
+            }
+            Page.TEMPLATES -> { // starter set + your own; insert only on a tap, blanks walked with Next blank
+                add(if (home == Page.TEMPLATES) "\u2715 Close" else "\u25C2 Back") { backTarget(Page.TEMPLATES)?.let { statusText = ""; go(it) } ?: dismiss() }
+                val mine = ThothTemplatesGlue.user(view.context)
+                ThothTemplates.all(mine).forEach { t -> add(t.name, tool = !t.builtin, accent = false) { insertTemplate(view, ime, connection, t, enabled) } }
+                add("Save selection \u25B8", accent = true) { startSaveTemplate(view, ime, connection) }
+                add("Manage", tool = true) { openTemplatesScreen(view) }
             }
             Page.CONFIRM -> { // Command layer: a real-side-effect item waits here for its own confirm tap
                 add("\u2715 Cancel") { confirmAction = null; dismiss() }
@@ -1307,7 +1346,7 @@ object HermesController {
         connection.finishComposingText()
         val ex = ic.getExtractedText(ExtractedTextRequest(), 0)
         val text = ex?.text?.toString()
-        if (text == null) { setBusy(false, "This field can't tap through blanks"); return }
+        if (text == null) { relNextBlank(view, ime, connection, enabled, ic); return } // Phase 4: WebView editors (Obsidian) give no extracted text
         val from = maxOf(ex.selectionStart, ex.selectionEnd)
         val label = selectNextStop(ic, text, ex.startOffset, from)
         if (label == null) {
@@ -1330,7 +1369,7 @@ object HermesController {
         val useLit = lit != null && (blank == null || lit.first < blank.first)
         val hit = if (useLit) lit else blank
         if (hit == null) return null
-        ic.setSelection(hit.first + startOffset, hit.last + 1 + startOffset)
+        ThothObsidian.selectChecked(ic, hit.first + startOffset, hit.last + 1 + startOffset, text.substring(hit.first, hit.last + 1))
         if (useLit) { prefilled.removeFirst(); return "today's value (type to change)" }
         return ThothSnippetText.blankLabel(text.substring(hit.first, hit.last + 1))
     }
@@ -1760,7 +1799,9 @@ object HermesController {
         } else {
             val tailNow = ic.getTextBeforeCursor(q.replaceChars, 0)?.toString()
             if (tailNow == tail) {
-                ic.beginBatchEdit(); ic.deleteSurroundingText(q.replaceChars, 0); ic.commitText(link + q.trailing, 1); ic.endBatchEdit()
+                // Phase 4: "[[abc" typed in Obsidian arrives as "[[abc]]" (auto-close): the link brings its own brackets, so drop the old closer
+                val drop = ThothObsidianEdit.closerToDrop(tail, ic.getTextAfterCursor(2, 0)?.toString().orEmpty())
+                ic.beginBatchEdit(); ic.deleteSurroundingText(q.replaceChars, drop); ic.commitText(link + q.trailing, 1); ic.endBatchEdit()
                 undoOriginal = tail; undoResult = link + q.trailing
             } else { ic.commitText(link, 1); undoOriginal = ""; undoResult = link } // text moved on: insert at the cursor, replace nothing
         }
@@ -1855,5 +1896,187 @@ object HermesController {
         page = Page.VNOTE; armed = null
         statusText = "Recording \u2014 tap Stop when done (max 3 min, nothing is kept)"
         render(view, ime, connection, true); scrollRef?.scrollTo(0, 0)
+    }
+
+    // ================================================================================================================
+    // Idea System Phase 4: Obsidian helper row, templates, pin note to home.
+    // Everything edits the focused note through its InputConnection, on a tap. Nothing is read from or written to the vault.
+    // ================================================================================================================
+
+    private var obsClosed = false // the user closed the Obsidian row in this field
+
+    /** Shows the Obsidian row by itself when the focused app is md.obsidian (switch in the Thoth Obsidian page, default on). */
+    private fun obsAutoOpen(ime: LatinIME, tries: Int = 0) {
+        val pkg = try { ime.currentInputEditorInfo?.packageName } catch (_: Exception) { null }
+        if (!ThothObsidianEdit.isObsidian(pkg) || !ThothObsidian.rowOn(ime)) return
+        main.postDelayed({
+            val conn = lastConn?.get() ?: return@postDelayed
+            val v = anchor?.get()
+            if (obsClosed || popup != null) return@postDelayed
+            if (v == null || v.width == 0 || !ime.isInputViewShown) { if (tries < 6) obsAutoOpen(ime, tries + 1); return@postDelayed }
+            if (ThothLockGuard.locked(ime) || isBlocked(ime)) return@postDelayed
+            open(ime, conn, Page.OBSIDIAN, autoMode = false)
+        }, if (tries == 0) 450L else 300L)
+    }
+
+    /** The row's status text sits at the far right of the chips, so every message is also a toast. */
+    private fun obsStatus(msg: String) {
+        statusText = msg; status?.text = msg
+        anchor?.get()?.context?.let { android.widget.Toast.makeText(it, msg, if (msg.length > 60) android.widget.Toast.LENGTH_LONG else android.widget.Toast.LENGTH_SHORT).show() }
+    }
+
+    /** One tap on the row: read the text around the cursor, let the pure logic build the edit, apply it. */
+    private fun obsRun(ime: LatinIME, op: (ObsCtx) -> ObsEdit?) {
+        if (isBlocked(ime)) { obsStatus(blockedMsg(ime)); return }
+        val ic = ime.currentInputConnection ?: run { obsStatus("No text field"); return }
+        lastConn?.get()?.finishComposingText()
+        val ctx = ThothObsidian.readCtx(ic) ?: run { obsStatus("This field gives no text to work on"); return }
+        val e = op(ctx) ?: run { obsStatus(ThothObsidianEdit.refusal(ctx)); return }
+        ThothObsidian.apply(ic, ctx, e) { obsStatus(it) }
+    }
+
+    /** Next blank when the field gives no extracted text: look at the text after the cursor and select the stop with arrow keys. */
+    private fun relNextBlank(view: View, ime: LatinIME, connection: RichInputConnection, enabled: Boolean, ic: android.view.inputmethod.InputConnection) {
+        val hadSel = !ic.getSelectedText(0).isNullOrEmpty()
+        val after = ic.getTextAfterCursor(3000, 0)?.toString()
+        if (after == null) { setBusy(false, "This field can't tap through blanks"); return }
+        val blank = HermesSnippets.nextBlank(after, 0)
+        val lit = prefilled.firstOrNull()?.let { v -> after.indexOf(v).takeIf { it >= 0 }?.let { it until it + v.length } }
+        if (lit == null && prefilled.isNotEmpty()) prefilled.removeFirst()
+        val useLit = lit != null && (blank == null || lit.first < blank.first)
+        val hit = if (useLit) lit else blank
+        if (hit == null) {
+            prefilled.clear(); page = home; render(view, ime, connection, enabled); setBusy(false, "All blanks filled"); return
+        }
+        ThothObsidian.selectAhead(ic, hit.first, hit.last + 1 - hit.first, hadSel)
+        val label = if (useLit) { prefilled.removeFirst(); "today's value (type to change)" } else ThothSnippetText.blankLabel(after.substring(hit.first, hit.last + 1))
+        statusText = "Fill in: $label"; status?.text = statusText
+    }
+
+    /** Inserts a template at the cursor (a fresh line first when the line has text), then selects the first blank. Only on a tap. */
+    private fun insertTemplate(view: View, ime: LatinIME, connection: RichInputConnection, t: ThothTemplates.Template, enabled: Boolean) {
+        if (isBlocked(ime)) { obsStatus(blockedMsg(ime)); return }
+        val ic = ime.currentInputConnection ?: return
+        connection.finishComposingText()
+        val now = java.util.Calendar.getInstance()
+        val (body, filled) = ThothSnippetText.prefill(t.body, ThothSmartDates.format(now, ThothTemplatesGlue.ISO_DATE),
+            java.text.SimpleDateFormat("h:mm a", java.util.Locale.US).format(now.time))
+        prefilled.clear(); prefilled.addAll(filled)
+        val ctx = ThothObsidian.readCtx(ic)
+        val lead = if (ctx != null && ctx.head.isNotBlank()) "\n" else ""
+        ic.finishComposingText()
+        ic.commitText(lead + body, 0) // cursor stays BEFORE the new text, so every blank is ahead of it
+        if (ThothTemplates.stops(body) > 0 || filled.isNotEmpty()) {
+            page = Page.BLANKS
+            statusText = "Type the answer, then tap Next blank"
+            render(view, ime, connection, enabled)
+            nextBlank(view, ime, connection, enabled)
+        } else { page = home; render(view, ime, connection, enabled); obsStatus("Inserted \u201C${t.name}\u201D") }
+    }
+
+    private fun openTemplatesScreen(view: View) {
+        dismiss()
+        view.context.startActivity(android.content.Intent(view.context, ThothObsidianActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    /**
+     * "Save selection as template": the selected text is turned into a template with proposed blanks, shown in a preview first.
+     * The Mac model proposes (checked: it may only swap spans for blanks, never reword); offline or on a bad answer the local
+     * rules propose. Nothing is saved until Amit taps Save; Edit opens the app screen to rename and change the blanks.
+     */
+    private fun startSaveTemplate(view: View, ime: LatinIME, connection: RichInputConnection) {
+        if (busy) return
+        if (isBlocked(ime)) { obsStatus(blockedMsg(ime)); return }
+        connection.finishComposingText()
+        val sel = connection.getSelectedText(0)?.toString()?.replace("\r\n", "\n")
+        if (sel.isNullOrBlank()) { obsStatus("Select the text first, then tap Save as template"); return }
+        val text = sel.take(3000)
+        val rules = ThothTemplates.proposeByRules(text)
+        val ctx = view.context.applicationContext
+        val endpoint = HermesSettings.endpoint(ctx); val token = HermesSettings.token(ctx)
+        val modelOk = !ThothPrivacy.isOffline() && endpoint.isNotBlank() && !token.isNullOrBlank() &&
+            '<' !in text && '>' !in text && "%%" !in text // the Mac strips angle brackets and %% blocks, so those texts use the local rules
+        if (!modelOk) { showTemplatePreview(view, ime, connection, text, rules, rules, "Local suggestion"); return }
+        dismissBar(); pending = null
+        val c = HermesCall(); call = c; busy = true
+        statusText = "Finding the blanks\u2026"
+        render(view, ime, connection, true)
+        Thread {
+            val res = try { Result.success(HermesClient.rewrite(endpoint, token!!, text, ModeRef.Builtin(HermesMode.TEMPLATE_BLANKS), c)) } catch (e: HermesException) { Result.failure(e) }
+            main.post {
+                if (c !== call || c.cancelled) return@post
+                busy = false; call = null
+                val raw = res.getOrNull()?.let { ThothTemplates.cleanProposal(it) }
+                val good = raw != null && ThothTemplates.verifyProposal(text, raw)
+                redraw?.invoke()
+                showTemplatePreview(view, ime, connection, text, if (good) raw!! else rules, rules,
+                    if (good) "Suggested by the Mac model" else if (raw == null) "Mac not reachable: local suggestion" else "Model changed the text: local suggestion")
+            }
+        }.start()
+    }
+
+    private fun showTemplatePreview(view: View, ime: LatinIME, connection: RichInputConnection, original: String, proposal: String, rules: String, source: String) {
+        val name = ThothTemplates.suggestName(original)
+        val blanks = ThothTemplates.stops(proposal)
+        val buttons = ArrayList<Pair<String, () -> Unit>>()
+        buttons += "Save" to {
+            dismissBar()
+            val saved = ThothTemplatesGlue.store(view.context).add(name, proposal)
+            obsStatus(if (saved != null) "Saved template \u201C${saved.name}\u201D" else "Could not save (40 templates max, or the phone's secure storage is unavailable)")
+            if (saved != null) android.widget.Toast.makeText(view.context, "Saved \u201C${saved.name}\u201D \u2014 rename or edit it in Thoth Keyboard > Templates", android.widget.Toast.LENGTH_LONG).show()
+        }
+        buttons += "Edit in app" to {
+            dismissBar(); ThothTemplatesGlue.draft = ThothTemplatesGlue.Draft(name, proposal); openTemplatesScreen(view)
+        }
+        buttons += "Cancel" to { dismissBar(); obsStatus("Nothing saved") }
+        if (rules != proposal && ThothTemplates.stops(rules) > 0) buttons += "Use simple blanks" to { dismissBar(); showTemplatePreview(view, ime, connection, original, rules, rules, "Local suggestion") }
+        if (proposal != original) buttons += "No blanks" to { dismissBar(); showTemplatePreview(view, ime, connection, original, original, rules, "Plain copy (no blanks)") }
+        showTextBar(view, "Save as template \u201C$name\u201D \u2014 $blanks blank${if (blanks == 1) "" else "s"} \u2014 $source", proposal, buttons)
+    }
+
+    // ---------------- pin this note to home ----------------
+
+    /** Pin button: asks ARK Hermes (the home launcher) to pin the note that is open in Obsidian. Only on tap; never touches the vault. */
+    private fun pinNote(view: View, ime: LatinIME) {
+        val ctx = view.context
+        val clip = clipboardText(ctx) // read only because the button was tapped
+        val link = if (ThothPinNote.looksLikeLink(clip)) clip else null
+        val ref = ThothPinNote.parseOpenUrl(link)
+        // The note that is open right now is the default. A copied link can be old (an earlier Copy Obsidian URL), so it is
+        // only an extra, clearly named choice, never picked silently.
+        val buttons = mutableListOf<Pair<String, () -> Unit>>(
+            "Pin as icon" to { dismissBar(); launchPin(view, true, null) },
+            "Pin as text" to { dismissBar(); launchPin(view, false, null) })
+        if (ref != null) buttons += "Copied: ${ref.title.take(18)}" to { dismissBar(); launchPin(view, true, link) }
+        buttons += "Cancel" to { dismissBar(); obsStatus("Nothing pinned") }
+        showTextBar(view, "Pin this note to the home screen",
+            "Pins the note that is open in Obsidian right now. Tapping it on the home screen opens that note." +
+                (if (ref != null) " A link you copied (${ref.title}) is offered too." else ""), buttons)
+    }
+
+    private fun launchPin(view: View, asIcon: Boolean, link: String?) {
+        val ctx = view.context
+        val i = android.content.Intent(ThothPinNote.ARK_ACTION).setPackage(ThothPinNote.ARK_PACKAGE)
+            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            .putExtra(ThothPinNote.EXTRA_PRESELECT_OPEN, link == null)
+            .putExtra(ThothPinNote.EXTRA_ICON, asIcon)
+        if (link != null) i.putExtra(ThothPinNote.EXTRA_SHARED_TEXT, link)
+        try { ctx.startActivity(i); obsStatus("Pin screen opened") }
+        catch (_: Exception) { pinFallback(view, link) }
+    }
+
+    /** ARK Hermes missing: a standard Android pinned shortcut (default icon, label = note title) that opens the note. Needs the copied link. */
+    private fun pinFallback(view: View, link: String?) {
+        val ref = ThothPinNote.parseOpenUrl(link)
+        if (ref == null) { obsStatus("ARK Hermes is not here. In Obsidian: note menu > Copy Obsidian URL, then tap Pin again"); return }
+        val ctx = view.context
+        val sm = ctx.getSystemService(android.content.pm.ShortcutManager::class.java)
+        if (sm == null || !sm.isRequestPinShortcutSupported) { obsStatus("This launcher can't pin shortcuts"); return }
+        val info = android.content.pm.ShortcutInfo.Builder(ctx, ThothPinNote.shortcutId(ref))
+            .setShortLabel(ThothPinNote.label(ref).take(24)).setLongLabel(ThothPinNote.label(ref))
+            .setIcon(android.graphics.drawable.Icon.createWithResource(ctx, ctx.applicationInfo.icon))
+            .setIntent(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(ThothPinNote.openUri(ref.vault, ref.file))))
+            .build()
+        obsStatus(if (sm.requestPinShortcut(info, null)) "Confirm the pin on the home screen" else "The launcher refused the pin")
     }
 }

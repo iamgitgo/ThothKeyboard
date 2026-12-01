@@ -15,7 +15,7 @@ package helium314.keyboard.hermes
 enum class Act {
     ASK, ZH, ZH_EN, CLEAN, CALC, CURRENCY, DATE, TIME, DATETIME, DAILY, EXPLAIN, FIX, TONE, HINGLISH, TO_HERMES, TO_LOOPS,
     ISHA, KILL, FIND, LANG_SWITCH, SEND_MAC, MAC_CLIPS, QUICK_NOTE, NOTE_PROJECT, PHOTO, PINNED, REMIND, REPLY,
-    SUMMARIZE, SPANISH, SNIPPETS, SELECTION, TRANSLATE_COPIED, TELEGRAM, UNDO, REDO, VOICE_NOTE, EMAIL, CONTINUE, YOGA, NEST, NUMBER_ROW, IDEA, IDEA_FIELD, IDEA_BAR
+    SUMMARIZE, SPANISH, SNIPPETS, SELECTION, TRANSLATE_COPIED, TELEGRAM, UNDO, REDO, VOICE_NOTE, EMAIL, CONTINUE, YOGA, NEST, NUMBER_ROW, IDEA, IDEA_FIELD, IDEA_BAR, TEMPLATES
 }
 
 /**
@@ -62,6 +62,7 @@ object ThothCommand {
         CmdItem("summarize", Act.SUMMARIZE, "Summarize", "Two-line summary, preview first", network = true),
         CmdItem("spanish", Act.SPANISH, "Spanish chat mode", "AI key writes Spanish in this app"),
         CmdItem("snippets", Act.SNIPPETS, "Snippets", "Your saved phrases"),
+        CmdItem("templates", Act.TEMPLATES, "Templates", "Meeting, quote, idea card with tap-through blanks"),
         CmdItem("selection", Act.SELECTION, "Selection row", "Word, line, all, cut, copy, paste"),
         CmdItem("translate_copied", Act.TRANSLATE_COPIED, "Translate copied", "Translates what you copied, read-only", network = true),
         CmdItem("telegram", Act.TELEGRAM, "Telegram-length", "Makes it short and chatty", network = true),
@@ -114,7 +115,7 @@ object ThothCommand {
         TileDef('P', "Pinned", listOf("pinned", "project_note")),
         TileDef('R', "Remind", listOf("remind", "reply")),
         TileDef('S', "Summary", listOf("summarize", "spanish", "snippets", "selection")),
-        TileDef('T', "Transl.", listOf("translate_copied", "telegram")),
+        TileDef('T', "Transl.", listOf("translate_copied", "telegram", "templates")), // T also = Templates
         TileDef('U', "Undo", listOf("undo", "redo")),
         TileDef('V', "Voice", listOf("voice_note")),
         TileDef('W', "Write", listOf("email", "continue")),

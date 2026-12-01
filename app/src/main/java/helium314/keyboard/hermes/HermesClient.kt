@@ -50,6 +50,7 @@ enum class HermesMode(val wire: String, val label: String, val more: Boolean = f
     TONE_5("tone_5", "Very casual", true, null, true),
     PINYIN("pinyin", "Pinyin", true, null, true),
     DICTATE_CLEAN("dictate_clean", "Clean dictation", true, null, true),
+    TEMPLATE_BLANKS("template_blanks", "Template blanks", true, null, true), // Idea System Phase 4: Save selection as template (never listed or pinned)
     ;
 
     companion object {

@@ -49,7 +49,7 @@ object ThothIdeas {
         }
     }
 
-    private class FileStorage(private val dir: File) : ThothIdea.Storage {
+    internal class FileStorage(private val dir: File) : ThothIdea.Storage {
         override fun names(): List<String> = dir.list()?.filter { !it.endsWith(".tmp") }.orEmpty()
         override fun read(name: String): ByteArray? = try { File(dir, name).takeIf { it.isFile }?.readBytes() } catch (_: Exception) { null }
         override fun write(name: String, bytes: ByteArray) {
@@ -61,7 +61,7 @@ object ThothIdeas {
     }
 
     /** Leading byte: 1 = Keystore AES-GCM (12-byte iv follows), 0 = plain (only when the Keystore is unusable). */
-    private object KeystoreCrypto : ThothIdea.Crypto {
+    internal object KeystoreCrypto : ThothIdea.Crypto {
         private const val ALIAS = "thoth_idea_queue_v1"
         private fun key(): SecretKey? = try {
             val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }

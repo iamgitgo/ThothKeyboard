@@ -151,7 +151,7 @@ class ThothHoldTest {
         assertEquals(listOf("Voice note", "Photo to text", "Clean dictation"), ThothHold.items(HoldKey.MIC).map { it.label })
         assertEquals(listOf("Ask AI", "Summarize", "Explain"), ThothHold.items(HoldKey.AI).map { it.label })
         assertEquals(listOf("Send to Mac"), ThothHold.items(HoldKey.CLIPBOARD).map { it.label })
-        assertEquals(listOf("Snippet folders", "Save as snippet", "Shortcuts list"), ThothHold.items(HoldKey.SNIPPETS).map { it.label })
+        assertEquals(listOf("Snippet folders", "Save as snippet", "Shortcuts list", "Templates"), ThothHold.items(HoldKey.SNIPPETS).map { it.label })
     }
 
     @Test fun onlyTheApprovedKeysHaveAHoldMenuAndEmojiHasNone() {

@@ -37,7 +37,7 @@ class ThothWriteTest {
     // ---------------- grouping + pin integration (reuses the build D pin system) ----------------
 
     private val serverModes = setOf("translate_zh", "translate_zh_en", "pinyin", "summarize", "explain", "ask", "reply_same", "email", "continue",
-        "tone_1", "tone_2", "tone_3", "tone_4", "tone_5", "dictate_clean") // api/write_modes.py NEW_MODES
+        "tone_1", "tone_2", "tone_3", "tone_4", "tone_5", "dictate_clean", "template_blanks") // api/write_modes.py NEW_MODES
 
     @Test fun everyServerModeHasAnAppModeAndViceVersa() {
         val appWires = HermesMode.entries.map { it.wire }.toSet()

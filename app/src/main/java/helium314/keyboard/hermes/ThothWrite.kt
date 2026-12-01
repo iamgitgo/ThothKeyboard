@@ -23,7 +23,7 @@ object ThothWrite {
     fun maxInput(mode: HermesMode): Int = when (mode) {
         HermesMode.ASK -> 1500
         HermesMode.CONTINUE -> 3000
-        HermesMode.EMAIL, HermesMode.DICTATE_CLEAN, HermesMode.EXPLAIN -> 3000
+        HermesMode.EMAIL, HermesMode.DICTATE_CLEAN, HermesMode.EXPLAIN, HermesMode.TEMPLATE_BLANKS -> 3000
         else -> 6000
     }
 
