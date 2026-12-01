@@ -244,6 +244,8 @@ def apply_state(reg: dict, e: dict, state, now, until=None, when=None, promoted_
             e.pop(k, None)
     if state == "promoted":
         e["promoted_to"] = one_line(promoted_to, 80) if promoted_to else e.get("promoted_to")
+    elif old == "promoted" and e.get("promoted_to") == "done":
+        e.pop("promoted_to", None)  # Phase 3: 'Done' was undone on the keyboard (a real promotion keeps its promoted_to record)
     e.pop("proposed_state", None)
     e["state"] = state
     e["last_moved"] = iso(now)

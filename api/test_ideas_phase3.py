@@ -475,6 +475,11 @@ class Http(Base3):
         self.assertEqual(body["wake_condition"], "after the India trip")
         self.assertEqual(self.call("POST", sp, {"state": "promoted", "promoted_to": "done"})[1]["state"], "promoted")   # Done
         self.assertEqual(self.ent(self.cid)["promoted_to"], "done")
+        self.assertEqual(self.call("POST", sp, {"state": "triaged"})[1]["state"], "triaged")      # Undo of Done
+        self.assertNotIn("promoted_to", self.ent(self.cid))                                        # the 'done' mark goes with it
+        self.call("POST", sp, {"state": "promoted", "promoted_to": "Open Loops row"})
+        self.call("POST", sp, {"state": "triaged"})
+        self.assertEqual(self.ent(self.cid)["promoted_to"], "Open Loops row")                      # a real promotion record stays
         self.assertEqual(self.call("POST", sp, {"state": "dropped"})[1]["state"], "dropped")
         self.assertEqual(self.call("POST", sp, {"state": "bogus"})[0], 400)
         self.assertEqual(self.call("POST", sp, {"state": "parked", "until": "2027-13-45"})[0], 400)
