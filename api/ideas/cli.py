@@ -47,6 +47,12 @@ Phase 9 (plain wording: Star = one idea note, Constellation = a thread, Galaxy =
   plain show                       how many texts have a stored plain version
   readability [FILE...] [--footer] sentence length / rare words / Devanagari / empty sections of the generated notes (default: the constellation notes + dashboard)
   threads make-project ID --confirmed-by-amit [--open-loop] [--dry-run]   the ONLY writer into the Agent Log (confirmed threads only, idempotent)
+
+StarLink stage 2 (galaxy data file for the future constellation viewer; docs/GALAXY.md):
+  galaxy build                     write Idea Threads/galaxy.json from the registry (identical bytes when nothing changed; the tick calls it only when the registry changed)
+  galaxy show | check              counts / schema check of the file on disk
+  galaxy privacy on|off            hide_titles: strip every title and sentence from galaxy.json (default off)
+  stars icon ID EMOJI | ID --reset one emoji per star (registry field `icon`, never in a note); default by role, loose stars get a star
 """
 from __future__ import annotations
 
@@ -95,6 +101,11 @@ def tick(now=None, llm=None, dry_run=False, limit=3) -> dict:
         out["messages"] = V.decide_messages(reg, now)
     S.mutate(life)
     out["dashboard"] = "written" if V.write_dashboard(S.read(), now) else "unchanged"
+    try:   # StarLink: galaxy.json only when the registry changed; never lets the tick fail
+        from . import galaxy as GX
+        out["galaxy"] = GX.maybe_build(S.read(), now)
+    except Exception as ex:   # noqa: BLE001
+        out["galaxy"] = "error: %s" % ex
     return out
 
 
@@ -156,7 +167,7 @@ ALIASES = {"constellations": "threads", "stars": "threads", "starlines": "thread
 def _alias(argv):
     """`ideas-cli constellations|stars|starlines ...` == `ideas-cli threads ...` (starlines with no action = list the links)."""
     argv = list(argv) if argv is not None else sys.argv[1:]
-    if argv and argv[0] in ALIASES:
+    if argv and argv[0] in ALIASES and not (argv[0] == "stars" and argv[1:2] == ["icon"]):
         word = argv[0]
         argv[0] = "threads"
         if word == "starlines" and (len(argv) == 1 or argv[1].startswith("-")):
@@ -247,6 +258,13 @@ def main(argv=None, now=None, llm=None, out=print) -> int:
     p = sub.add_parser("readability")
     p.add_argument("files", nargs="*")
     p.add_argument("--footer", action="store_true")
+    p = sub.add_parser("galaxy")
+    p.add_argument("action", choices=("build", "show", "check", "privacy"))
+    p.add_argument("args", nargs="*")
+    p = sub.add_parser("stars")         # only `stars icon ...` lands here; every other `stars ...` is the Phase 9 alias of `threads ...`
+    p.add_argument("action", choices=("icon",))
+    p.add_argument("args", nargs="*")
+    p.add_argument("--reset", action="store_true")
     a = ap.parse_args(argv)
     now = now or datetime.datetime.now()
     try:
@@ -401,6 +419,8 @@ def main(argv=None, now=None, llm=None, out=print) -> int:
             return plain_cmd(a, now, llm, out)
         elif a.cmd == "readability":
             return readability_cmd(a, out)
+        elif a.cmd in ("galaxy", "stars"):
+            return galaxy_cmd(a, now, out)
     except S.IdeaError as ex:
         out("error: %s" % ex)
         return 2
@@ -492,6 +512,39 @@ def plain_cmd(a, now, llm, out) -> int:
     out("plain run: %d texts, %d by the model, %d by the rules, %d changed meanwhile and skipped" % (r["todo"], r["model"], r["rules"], r["stale"]))
     TH.write_outputs(S.read(), now)
     V.write_dashboard(S.read(), now)
+    return 0
+
+
+def galaxy_cmd(a, now, out) -> int:
+    """StarLink stage 2: galaxy.json (api/ideas/galaxy.py) and star icons. Registry + galaxy.json only; no note, no model, no message."""
+    from . import galaxy as GX
+    import json
+    if a.cmd == "stars":      # stars icon <id> <emoji> | stars icon <id> --reset
+        if a.reset and len(a.args) == 1 or not a.reset and len(a.args) == 2:
+            r = GX.set_icon(a.args[0], None if a.reset else a.args[1], a.reset, now)
+            out("icon of '%s' is now %s%s (registry only; no note changed; galaxy.json rebuilt)" % (r["title"], r["icon"], " (default)" if a.reset else ""))
+            return 0
+        raise S.IdeaError("usage: ideas-cli stars icon <id> <emoji>   |   ideas-cli stars icon <id> --reset")
+    if a.action == "build":
+        r = GX.write(S.read(), now)
+        out("galaxy.json %s: %s" % ("written" if r["changed"] else "unchanged", r["path"]))
+        out("counts: %s" % json.dumps(r["counts"]))
+    elif a.action == "show":
+        doc = json.load(open(GX.path(), encoding="utf-8"))
+        for ln in GX.summary_lines(doc):
+            out(ln)
+    elif a.action == "check":
+        doc = json.load(open(GX.path(), encoding="utf-8"))
+        probs = GX.validate(doc)
+        for ln in GX.summary_lines(doc):
+            out(ln)
+        out("schema: %s" % ("OK" if not probs else "%d problem(s): %s" % (len(probs), probs[:5])))
+        return 3 if probs else 0
+    elif a.action == "privacy":
+        if a.args not in (["on"], ["off"]):
+            raise S.IdeaError("usage: ideas-cli galaxy privacy on|off   (on = hide_titles: no titles or sentences in galaxy.json)")
+        r = GX.set_privacy(a.args[0] == "on", now)
+        out("hide_titles = %s; galaxy.json %s" % (a.args[0] == "on", "rewritten" if r["changed"] else "unchanged"))
     return 0
 
 
