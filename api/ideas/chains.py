@@ -33,7 +33,7 @@ STAGE_GAP = {"supplier": "no supplier note", "test": "no first test", "channel":
              "plan": "no plan note", "idea": "no core idea note"}
 ROLE_STAGE = {"main": ("idea",), "variation": ("idea",), "research": ("research",), "supplier": ("supplier",), "plan": ("plan",), "duplicate": ()}
 TYPE_STAGE = {"plan": ("plan",), "research": ("research", "reference")}      # note type that also backs a stage
-TEST_RE = re.compile(r"\b(test|pilot|trial|sample|prototype|mvp|experiment)", re.I)
+TEST_RE = re.compile(r"\b(test|pilot|trial|prototype|mvp|experiment)", re.I)      # no 'sample': a supplier's sample is not a market test
 CHANNEL_RE = re.compile(r"\b(shopify|store|marketplace|instagram|tiktok|funnel|ads?|retail|e-?commerce|website|influencer|social|distribut|sales)", re.I)
 MAX_STEPS = 8
 STATUS_OK = ("backed", "weak", "missing")
@@ -165,20 +165,59 @@ def build_chain(reg: dict, t: dict, llm=None, use_model: bool = True, now=None) 
 
 
 # ----------------------------------------------------------------------------- chain: derived status + gaps (always recomputed)
-def step_status(step: dict, members: dict, byid: dict) -> str:
+def stage_fit(stage: str, role: str, note: dict) -> bool:
+    """Phase 10: does this note's ROLE / TYPE plausibly fit the step's stage? (A supplier note can back 'line up a supplier' but never
+    'try selling it': it only says where to buy the parts.) Text words are checked on top of this for the test and channel stages."""
+    typ = note.get("type")
+    if stage == "idea":
+        return role in ("main", "variation") or typ == "idea"
+    if stage == "research":
+        return role == "research" or typ in ("research", "reference")
+    if stage == "supplier":
+        return role == "supplier"
+    if stage == "plan":
+        return role == "plan" or typ == "plan"
+    if stage in ("test", "channel"):          # about selling or trying: a supplier-only note or a pure reference does not show that
+        return role not in ("supplier", "duplicate") and typ != "reference"
+    return True
+
+
+def step_overlap(step: dict, note: dict) -> bool:
+    """The step and the note must share at least one meaningful word (compared by stem), else the note is about something else."""
+    mine = P.content_words(step.get("title"))
+    return not mine or bool(mine & P.content_words(_text(note)))
+
+
+def fitting_notes(step: dict, members: dict, byid: dict) -> list:
+    """The notes that may be shown as the step's backing: still members, and (for the AI's steps) a role/type that fits the stage.
+    Amit's own steps keep exactly the notes he picked."""
     notes = [n for n in step.get("notes", []) if n in members]
-    if not notes:
-        return "missing"
     stage = step.get("stage")
     if step.get("by") == "amit" or stage == "custom":
-        return "backed"                                   # Amit's own choice of backing notes is not second-guessed
-    if stage == "test":
-        ok = any(TEST_RE.search(_text(byid.get(n, {}))) for n in notes)
-    elif stage == "channel":
-        ok = any(CHANNEL_RE.search(_text(byid.get(n, {}))) for n in notes)
-    else:      # the member's role OR the note's own type (plan / research / reference) must fit the stage
-        ok = any(stage in ROLE_STAGE.get(members[n]["role"], ()) or byid.get(n, {}).get("type") in TYPE_STAGE.get(stage, ()) for n in notes)
-    return "backed" if ok else "weak"
+        return notes
+    return [n for n in notes if stage_fit(stage, members[n]["role"], byid.get(n, {}))]
+
+
+def step_status(step: dict, members: dict, byid: dict) -> str:
+    stage = step.get("stage") or ""
+    if step.get("by") == "amit" or stage == "custom":
+        return "backed" if [n for n in step.get("notes", []) if n in members] else "missing"     # Amit's own choice is not second-guessed
+    notes = fitting_notes(step, members, byid)
+    if not notes:
+        return "missing"        # nothing attached fits this stage (a sourcing note is no market test): shown as a gap, never as backing
+
+    def good(n):
+        e = byid.get(n, {})
+        if not stage_fit(stage, members[n]["role"], e):
+            return False
+        if stage == "idea":
+            return True             # the main note and its variations ARE the idea: no word match needed
+        if stage == "test":
+            return bool(TEST_RE.search(_text(e))) and step_overlap(step, e)
+        if stage == "channel":
+            return bool(CHANNEL_RE.search(_text(e))) and step_overlap(step, e)
+        return step_overlap(step, e)
+    return "backed" if any(good(n) for n in notes) else "weak"
 
 
 def derive(reg: dict, t: dict):
@@ -191,8 +230,9 @@ def derive(reg: dict, t: dict):
     steps, gaps = [], []
     for s in ch["steps"]:
         st = dict(s)
-        st["notes"] = [n for n in s.get("notes", []) if n in members]
+        st["notes"] = fitting_notes(s, members, byid)
         st["status"] = step_status(s, members, byid)
+        st["unfit"] = [n for n in s.get("notes", []) if n in members and n not in st["notes"]]       # attached by the model, does not fit the stage
         steps.append(st)
         if st["status"] == "missing":
             gaps.append(STAGE_GAP.get(st["stage"], "nothing yet for") + (": " if st["stage"] in ("custom",) else " ") + "(step: %s)" % st["title"])
@@ -670,7 +710,7 @@ def first_test(reg: dict, t: dict) -> str:
     if ts:
         s = ts[0]
         txt = P.get(s, "title", "title").rstrip(".")
-        why = P.get(s, "why", "why")
+        why = P.step_why(s)
         return "%s%s%s" % (txt, (" - " + why) if why else "", "" if s["status"] == "backed" else " (no star backs this test yet: define it first)")
     return "%s (not defined yet: build the Path first)" % (P.get(t, "next_step", "next_step").rstrip(".") or "Pick one small test")
 
@@ -692,7 +732,8 @@ def project_page(reg: dict, t: dict, now, draft: bool) -> str:
         for i, s in enumerate(d["steps"], 1):
             src = ", ".join("[[%s]]" % S.title_of(byid[n]) for n in s["notes"] if n in byid)
             L.append("- [ ] %d. %s **%s**" % (i, P.step_tag(s["status"]), P.get(s, "title", "title")))
-            L.append("  Why: %s%s" % (P.get(s, "why", "why") or "-", (" · ⭐ " + src) if src else ""))
+            why = P.step_why(s)
+            L.append("  " + " · ".join(x for x in (("Why: " + why) if why else "", ("⭐ " + src) if src else "") if x) if (why or src) else "  ⭐ no star yet")
     else:
         L.append("- [ ] 1. Build the Path first (there is no Path yet)")
     L += ["", "## 🌑 Dark spots (learn these first)", ""]

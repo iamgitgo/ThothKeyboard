@@ -314,15 +314,15 @@ class TestGalaxies(Base9):
         self.assertEqual(a, b)
         self.assertEqual(json.dumps(S.read(), sort_keys=True), before)
 
-    def test_rare_topic_beats_the_vault_wide_one(self):
+    def test_name_comes_from_the_label_not_from_vault_wide_topic_tags(self):
+        """Phase 10: the old rule named a beauty roadmap 'Money and Tax galaxy' from the topic tags. The label says what the picture is about."""
         reg = S.read()
         t = TH.find_thread(reg, self.tid["c1"])
-        byid = {e["client_id"]: e for e in reg["ideas"]}
         for e in reg["ideas"]:
-            e["topics"] = ["Sourcing"]
-        for m in t["members"]:
-            byid[m["id"]]["topics"] = ["Sourcing", "Packaging"] if m["id"] != t["members"][0]["id"] else ["Sourcing"]
-        self.assertEqual(P.galaxy_of(reg, t)["topic"], "Packaging")
+            e["topics"] = ["Money and Tax"]
+        self.assertNotIn("Money and Tax", P.galaxy_of(reg, t)["name"])
+        S.meta(reg).setdefault("galaxy_labels", {})[t["id"]] = {"label": "Perfume and Beauty", "sig": P.label_sig(t), "by": "model"}
+        self.assertEqual(P.galaxy_of(reg, t)["name"], "Perfume and Beauty galaxy")
 
 
 class TestCanvas9(Base9):

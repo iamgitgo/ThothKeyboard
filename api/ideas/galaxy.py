@@ -77,7 +77,34 @@ def stars_of(reg: dict) -> list:
     return sorted([e for e in S.visible(reg) if e.get("state") != "dropped" and not e.get("missing")], key=lambda e: e["client_id"])
 
 
-def star_brightness(e: dict) -> int:
+BRIGHT_CUTS = (0.10, 0.30, 0.70, 0.90)      # share of stars at or below each brightness: 10% dim (1), 20% growing (2), 40% middle (3), 20% bright (4), 10% very bright (5)
+
+
+def _score_key(e: dict) -> tuple:
+    """How good an idea is: the triage total first, then impact, fit, and low effort break ties (one triage total is shared by many notes)."""
+    s = e.get("score") or {}
+    return (int(s.get("total", 0) or 0), int(s.get("impact", 0) or 0), int(s.get("fit", 0) or 0), -int(s.get("effort", 0) or 0))
+
+
+def brightness_map(stars: list) -> dict:
+    """Phase 10: star brightness is RELATIVE (quantile bands over all stars), because the triage totals bunch up (46 of 75 stars were
+    9 to 11 out of 15, so a fixed scale gave them all 4 stars). A star's place = share of stars that score lower + half of the ties;
+    below 10% = 1, below 30% = 2, below 70% = 3, below 90% = 4, else 5. Equal scores always get equal brightness. -> {client_id: 1..5}"""
+    keys = {e["client_id"]: _score_key(e) for e in stars}
+    n = len(keys)
+    out = {}
+    for cid, k in keys.items():
+        below = sum(1 for x in keys.values() if x < k)
+        same = sum(1 for x in keys.values() if x == k)
+        pct = (below + 0.5 * same) / n
+        out[cid] = 1 + sum(1 for c in BRIGHT_CUTS if pct >= c)
+    return out
+
+
+def star_brightness(e: dict, bmap: dict = None) -> int:
+    """Brightness of one star (1 to 5). Pass the map from brightness_map(); without it the old fixed scale is used (single-star calls)."""
+    if bmap is not None and e["client_id"] in bmap:
+        return bmap[e["client_id"]]
     total = int((e.get("score") or {}).get("total", 0))
     return P.stars_n(round(100 * min(total, 15) / 15))
 
@@ -103,14 +130,12 @@ def build(reg: dict, now: datetime.datetime = None) -> dict:
 
     gals = {}
     gal_of = {}
-    for t in live:
-        g = P.galaxy_of(reg, t)
-        gid = "gx-" + _slug(g["topic"])
-        gals.setdefault(gid, {"id": gid, "name": g["name"], "topic": g["topic"], "gloss": g["gloss"], "constellation_ids": []})["constellation_ids"].append(t["id"])
-        gal_of[t["id"]] = gid
+    for g in P.galaxies(reg):          # Phase 10: grouped by main topic AND by what the notes really share; plain names
+        gals[g["id"]] = {"id": g["id"], "name": g["name"], "topic": g["topic"], "gloss": g["gloss"], "constellation_ids": sorted(t["id"] for t in g["threads"])}
+        for t in g["threads"]:
+            gal_of[t["id"]] = g["id"]
     galaxies = sorted(gals.values(), key=lambda g: (-len(g["constellation_ids"]), g["id"]))
-    for i, g in enumerate(galaxies):
-        g["constellation_ids"].sort()
+    bmap = brightness_map(stars)
 
     cons = []
     for rank, t in enumerate(live):
@@ -120,7 +145,7 @@ def build(reg: dict, now: datetime.datetime = None) -> dict:
         steps = []
         for s in (d["steps"] if d else []):
             steps.append({"id": s["id"], "stage": s.get("stage"), "title": P.get(s, "title", "title") or s.get("title") or "",
-                          "why": P.get(s, "why", "why"), "status": s["status"], "star_ids": sorted(n for n in s["notes"] if n in byid)})
+                          "why": P.step_why(s), "status": s["status"], "star_ids": sorted(n for n in s["notes"] if n in byid)})
         cons.append({
             "id": t["id"], "name": S.one_line(t["name"], 60), "summary": P.get(t, "summary", "summary"),
             "next_step": P.get(t, "next_step", "next_step"),
@@ -140,7 +165,7 @@ def build(reg: dict, now: datetime.datetime = None) -> dict:
             "id": e["client_id"], "title": S.title_of(e), "one_liner": P.get(e, "summary", "summary"),
             "how_it_connects": P.get(m, "how", "how") if m else "", "next_step": P.get(e, "next_step", "next_step"),
             "role": role or "loose", "icon": e.get("icon") if valid_emoji(e.get("icon")) else default_icon(role),
-            "icon_custom": bool(valid_emoji(e.get("icon"))), "brightness": star_brightness(e),
+            "icon_custom": bool(valid_emoji(e.get("icon"))), "brightness": star_brightness(e, bmap),
             "constellation_id": t["id"] if t else None, "area": e.get("area"), "topics": list(e.get("topics") or []),
             "state": st, "state_label": P.STATE.get(st, ("", st))[1],
             "obsidian_url": S.note_url(e), "path": e.get("path"),

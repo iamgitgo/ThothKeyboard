@@ -248,8 +248,24 @@ def _norm_h(e: dict):
     return e.get("norm_hash") or e.get("sha256")
 
 
-def compute_pairs(reg: dict, ents: list, llm=None, gi=None, use_model: bool = True, now=None) -> dict:
-    """Fill reg['thread_pairs'] for the scope. Cached by note hashes: unchanged pairs are never re-asked (idempotent)."""
+def paced(llm=None, pace: float = None):
+    """Rate limit for long runs (Phase 10): sleep `pace` seconds after every model call so the Mac model is shared, not hogged.
+    A fake `llm` (tests) gets no sleep unless pace is given. Env KB_IDEA_PACE_S sets the default pause (2 s) for the real model."""
+    import time
+    base = llm or T.call_local_model
+    gap = pace if pace is not None else (float(os.environ.get("KB_IDEA_PACE_S", "2")) if llm is None else 0.0)
+
+    def call(body):
+        out = base(body)
+        if gap > 0:
+            time.sleep(gap)
+        return out
+    return call
+
+
+def compute_pairs(reg: dict, ents: list, llm=None, gi=None, use_model: bool = True, now=None, checkpoint=None, every: int = 6) -> dict:
+    """Fill reg['thread_pairs'] for the scope. Cached by note hashes: unchanged pairs are never re-asked (idempotent).
+    `checkpoint(cache)` (optional) is called after every `every` model calls so an interrupted run keeps its answers (resumable)."""
     gi = gi or GraphIndex()
     byid = {e["client_id"]: e for e in ents}
     cand = prefilter(ents, gi)
@@ -279,6 +295,10 @@ def compute_pairs(reg: dict, ents: list, llm=None, gi=None, use_model: bool = Tr
             for i, k in enumerate(ks, 1):
                 r = res.get(i, {"rel": 0, "dup": False, "how": ""})
                 cache[k].update(r)
+            if checkpoint and asked % every == 0:
+                checkpoint(cache)
+    if checkpoint and asked:
+        checkpoint(cache)
     return {"pairs": len(cand), "model_calls": asked, "failed": failed}
 
 
@@ -448,20 +468,65 @@ def check_invariants(reg: dict):
             seen[m["id"]] = t["id"]
 
 
-def propose(reg: dict, ents: list, llm=None, now=None, use_model: bool = True) -> dict:
-    """Cluster the scope and write/refresh PROPOSED threads. Confirmed/rejected threads and Amit's names are never overwritten."""
+MEMBER_T = 0.5          # best note-to-note link needed to propose a note for a held constellation
+MEMBER_CAP = 10         # a constellation never gets proposals beyond this many stars (bigger ones are suggested for a split)
+
+
+def member_candidates(reg: dict, free: list, sc: dict, hold: set) -> dict:
+    """-> {note id: (thread, score)}: notes whose strongest link into a held live constellation is clear (>= MEMBER_T).
+    Each note goes to its best constellation only; a constellation takes proposals only up to MEMBER_CAP stars in total."""
+    held = [t for t in tlist(reg) if t["id"] in hold and t["status"] in LIVE]
+    out, room = {}, {t["id"]: MEMBER_CAP - len(t["members"]) for t in held}
+    cand = []
+    for i in free:
+        best = None
+        for t in held:
+            top = max([sc.get(pkey(i, m["id"]), 0.0) for m in t["members"]] or [0.0])
+            if top >= MEMBER_T and (best is None or top > best[0]):
+                best = (top, t)
+        if best:
+            cand.append((best[0], i, best[1]))
+    for s, i, t in sorted(cand, key=lambda x: (-x[0], x[1])):
+        if room[t["id"]] > 0:
+            room[t["id"]] -= 1
+            out[i] = (t, round(s, 2))
+    return out
+
+
+def frozen_ids(reg: dict) -> set:
+    """Constellations that a wider run must not re-group (Phase 10: the pilot pictures Amit has not judged yet)."""
+    return set(tmeta(reg).get("frozen") or [])
+
+
+def propose(reg: dict, ents: list, llm=None, now=None, use_model: bool = True, desc_cache: dict = None) -> dict:
+    """Cluster the scope and write/refresh PROPOSED threads. Confirmed/rejected threads and Amit's names are never overwritten.
+    Frozen constellations (meta.threads.frozen) are held exactly as they are: members stay, nothing dissolves, nothing joins."""
     now = now or datetime.datetime.now()
     P = pairs(reg)
     ids = [e["client_id"] for e in ents]
     byid = {e["client_id"]: e for e in ents}
     sc = {k: combined(v) for k, v in P.items() if v["a"] in byid and v["b"] in byid}
-    # confirmed threads and threads Amit shaped by hand (split / merge / move = 'pinned') are never re-clustered
-    taken = {m["id"] for t in tlist(reg) if t["status"] == "confirmed" or (t["status"] == "proposed" and t.get("pinned")) for m in t["members"]}
+    hold = frozen_ids(reg)
+    # confirmed threads, held (frozen) threads and threads Amit shaped by hand (split / merge / move = 'pinned') are never re-clustered
+    taken = {m["id"] for t in tlist(reg) if t["status"] == "confirmed" or t["id"] in hold or (t["status"] == "proposed" and t.get("pinned")) for m in t["members"]}
     free = [i for i in ids if i not in taken]
+    if hold:      # the pilot notes keep their pictures (or stay on their own): a wider run never re-groups them
+        free = [i for i in free if i not in set(tmeta(reg)["pilot"])]
+    # a note that fits a HELD (pilot) constellation clearly is not pulled into a new group: it only gets the proposal
+    # 'belongs to this constellation?' (thread_hint kind=member). It never joins by itself.
+    mh = member_candidates(reg, free, sc, hold) if hold else {}
+    free = [i for i in free if i not in mh]
     rej = [set(x) for x in tmeta(reg)["rejected_sets"]]
     groups = cluster(free, sc, forbidden=rej)
-    out = {"new": [], "kept": [], "updated": [], "groups": len(groups)}
-    live_prop = [t for t in tlist(reg) if t["status"] == "proposed" and not t.get("pinned")]
+    out = {"new": [], "kept": [], "updated": [], "groups": len(groups), "member_hints": len(mh)}
+    for i in ids:
+        e = byid[i]
+        if i in mh:
+            tt, s = mh[i]
+            e["thread_hint"] = {"thread": tt["id"], "name": tt["name"], "score": s, "kind": "member"}
+        elif (e.get("thread_hint") or {}).get("kind") == "member":
+            e.pop("thread_hint", None)         # the proposal no longer holds
+    live_prop = [t for t in tlist(reg) if t["status"] == "proposed" and not t.get("pinned") and t["id"] not in hold]
     used = set()
     for g in groups:
         gset = set(g)
@@ -476,7 +541,13 @@ def propose(reg: dict, ents: list, llm=None, now=None, use_model: bool = True) -
             used.add(match["id"])
             out["kept"].append(match["id"])           # same members: nothing changes (idempotent, keeps history and names)
             continue
-        d = describe(gents, llm, use_model)
+        key = tuple(g)
+        if desc_cache is not None and key in desc_cache:
+            d = desc_cache[key]
+        else:
+            d = describe(gents, llm, use_model)
+            if desc_cache is not None:
+                desc_cache[key] = d
         links = [sc[pkey(x, y)] for i, x in enumerate(g) for y in g[i + 1:] if pkey(x, y) in sc]
         conf, label = _conf(sorted(links, reverse=True)[:max(1, len(g) - 1)])
         members = []
@@ -578,13 +649,30 @@ def run(now=None, llm=None, mode: str = "pilot", use_model: bool = True, gi=None
         reg = S.read()
     import copy
     res = {"scope": len(scope(reg, mode))}
+    if mode == "all" and "frozen" not in tmeta(reg):
+        # Phase 10: the first wide run freezes the constellations that exist (the pilot pictures, still waiting for Amit):
+        # they are never re-grouped; new notes only get 'belongs to this constellation?' proposals for them.
+        S.mutate(lambda r: tmeta(r).__setitem__("frozen", sorted(t["id"] for t in tlist(r) if t["status"] in LIVE)))
+        reg = S.read()
+    if llm is None and use_model:
+        llm = paced()            # rate limit: a pause after each model call (KB_IDEA_PACE_S, default 2 s)
     # slow model calls run on a COPY outside the registry lock; the result is merged under the lock afterwards
     work = copy.deepcopy(reg)
-    res.update(compute_pairs(work, scope(work, mode), llm, gi, use_model, now))
+
+    def checkpoint(cache):      # resumable: answers already given are kept if the run is interrupted
+        S.mutate(lambda r: r.__setitem__("thread_pairs", {**pairs(r), **cache}))
+    res.update(compute_pairs(work, scope(work, mode), llm, gi, use_model, now, checkpoint=checkpoint if mode == "all" else None))
+
+    # the group descriptions (names, roles: slow model calls) are also made OUTSIDE the lock, on a copy; the commit reuses them
+    desc = {}
+    if use_model and mode == "all":
+        pre = copy.deepcopy(S.read())
+        pre["thread_pairs"] = {**pairs(pre), **pairs(work)}
+        propose(pre, scope(pre, mode), llm, now, use_model, desc_cache=desc)
 
     def commit(r):
         r["thread_pairs"] = {**pairs(r), **pairs(work)}
-        res.update(propose(r, scope(r, mode), llm, now, use_model))
+        res.update(propose(r, scope(r, mode), llm, now, use_model, desc_cache=desc if desc else None))
     S.mutate(commit)
     res["written"] = write_outputs(S.read(), now)
     V.write_dashboard(S.read(), now)
@@ -762,6 +850,9 @@ def match_new(reg: dict, e: dict, min_overlap: float = 0.2) -> dict:
     if thread_of(reg, e["client_id"]) is not None:
         e.pop("thread_hint", None)
         return None
+    old = e.get("thread_hint") or {}
+    if old.get("kind") == "member":      # Phase 10 proposal for a pilot constellation (model-rated): the keyword matcher never erases it
+        return old
     toks = _tok(e)
     best = (0.0, None)
     for t in tlist(reg):
@@ -832,7 +923,7 @@ def next_action(reg: dict, t: dict) -> tuple:
         return "Ask Hermes to build the Path.", "A Path shows the steps in order."
     for s in d["steps"]:
         if s["status"] != "backed":
-            return P.get(s, "title", "title"), P.get(s, "why", "why")
+            return P.get(s, "title", "title"), P.step_why(s)
     if t["status"] == "confirmed":
         return "Ask Hermes to make this a Mission (a project).", "Every step has a star behind it."
     return "Tell Hermes if this picture is real: yes, no, rename or split.", "Every step has a star behind it."
@@ -862,8 +953,8 @@ def render_thread(reg: dict, t: dict) -> str:
             L += ["✏️ You changed this Path by hand.", ""]
         for i, s in enumerate(d["steps"], 1):
             src = ", ".join("[%s](%s)" % (S.title_of(byid[x]), S.note_url(byid[x])) for x in s["notes"] if x in byid)
-            L += ["%d. %s **%s**" % (i, P.step_tag(s["status"]), P.get(s, "title", "title")),
-                  "   Why: %s" % (P.get(s, "why", "why") or "-"),
+            why = P.step_why(s)             # no Why line when it would add nothing (vague or a repeat of the step)
+            L += ["%d. %s **%s**" % (i, P.step_tag(s["status"]), P.get(s, "title", "title"))] + (["   Why: %s" % why] if why else []) + [
                   "   ⭐ %s" % (src or "no star yet"), ""]
     L += ["## 🌑 Dark spots (what we still need)", ""]
     dark = [s for s in (d["steps"] if d else []) if s["status"] != "backed"]
@@ -883,6 +974,12 @@ def render_thread(reg: dict, t: dict) -> str:
               "  %s" % (P.get(m, "how", "how") or P.ROLE.get(m["role"], ("", "", ""))[2].capitalize() + "."), ""]
     if any(m["role"] == "duplicate" for m in t["members"]):
         L += ["👀 Copy stars are never deleted or joined. You decide.", ""]
+    maybe = [e for e in S.visible(reg) if (e.get("thread_hint") or {}).get("thread") == t["id"] and e.get("state") != "dropped"
+             and thread_of(reg, e["client_id"]) is None]
+    if maybe:         # Phase 10: proposals only; a star never joins by itself
+        L += ["## 🧲 Maybe these stars belong here", "", "The AI thinks these stars fit this picture. They have **not** joined. Say yes or no.", ""]
+        for e in sorted(maybe, key=lambda e: e["client_id"]):
+            L += ["- ⭐ [%s](%s)" % (S.title_of(e), S.note_url(e)), "  Belongs to this constellation?", ""]
     L += ["## 🔗 Starlines to other constellations", ""]
     L += CH.starline_lines(reg, t)
     na, nw = next_action(reg, t)
@@ -973,7 +1070,7 @@ def build_canvas(reg: dict, threads: list, title: str = "Constellations") -> dic
     nodes, edges, gpos = [], [], {}
     col_w, row_h, node_w, node_h, pad = 320, 150, 280, 110, 40
     step_w, step_h, step_gap = 210, 100, 50
-    x0, y0 = 0, 0
+    x0, y0, row_max = 0, 0, 0
     palette = {t["id"]: CANVAS_COLORS[i % len(CANVAS_COLORS)] for i, t in enumerate(sorted(live_threads(reg), key=lambda t: t["id"]))}
     used = set()
     for ti, t in enumerate(sorted(threads, key=lambda t: t["id"])):
@@ -998,7 +1095,7 @@ def build_canvas(reg: dict, threads: list, title: str = "Constellations") -> dic
             while sid in used:
                 sid = _cid(sid, "x")
             used.add(sid)
-            nodes.append({"id": sid, "type": "text", "text": "%s **%d. %s**\n%s" % (P.step_tag(s["status"]), si + 1, S.one_line(P.get(s, "title", "title"), 60), S.one_line(P.get(s, "why", "why"), 70)),
+            nodes.append({"id": sid, "type": "text", "text": "%s **%d. %s**\n%s" % (P.step_tag(s["status"]), si + 1, S.one_line(P.get(s, "title", "title"), 60), S.one_line(P.step_why(s), 70)),
                           "x": x0 + pad // 2 + si * (step_w + step_gap), "y": y0 + pad + 20, "width": step_w, "height": step_h, "color": color})
             if prev:
                 edges.append({"id": _cid("flow", t["id"], prev, sid), "fromNode": prev, "toNode": sid, "fromSide": "right", "toSide": "left", "label": "next"})
@@ -1027,8 +1124,9 @@ def build_canvas(reg: dict, threads: list, title: str = "Constellations") -> dic
             edges.append({"id": _cid("edge", t["id"], main["id"], m["id"]), "fromNode": ids[main["id"]], "toNode": ids[m["id"]],
                           "fromSide": "right" if same_row else "bottom", "toSide": "left" if same_row else "top", "label": label})
         x0 += gw + 80
-        if x0 > 3 * 1000:
-            x0, y0 = 0, y0 + gh + 120
+        row_max = max(row_max, gh)
+        if x0 > 3 * 1000:           # next row starts below the TALLEST group of this row (a group can never overlap one above it)
+            x0, y0, row_max = 0, y0 + row_max + 120, 0
     for r in CH.all_links(reg):        # labelled edges between the groups of linked constellations (only those on THIS canvas)
         if r["a"] not in gpos or r["b"] not in gpos:
             continue
@@ -1112,17 +1210,15 @@ def canvas_geometry(nodes: list) -> list:
 
 
 def canvases(reg: dict) -> dict:
-    """-> {filename: canvas dict}. Threads.canvas holds everything when it fits CANVAS_NODE_CAP, else one canvas per area
+    """-> {filename: canvas dict}. Threads.canvas holds everything when it fits CANVAS_NODE_CAP, else one canvas per GALAXY (Phase 10)
     plus a small Threads.canvas that points at them."""
     live = [t for t in tlist(reg) if t["status"] in LIVE]
     full = build_canvas(reg, live)
     if len([n for n in full["nodes"] if n["type"] != "group"]) <= CANVAS_NODE_CAP:
         return {"Threads.canvas": full}
-    byid = {e["client_id"]: e for e in reg["ideas"]}
     by_area = {}
-    for t in live:
-        mains = [byid[m["id"]] for m in t["members"] if m["id"] in byid and m["role"] == "main"] or [byid.get(t["members"][0]["id"], {})]
-        by_area.setdefault(mains[0].get("area") or "General", []).append(t)
+    for g in P.galaxies(reg):
+        by_area[g["name"]] = list(g["threads"])
     out, nodes = {}, []
     for i, area in enumerate(sorted(by_area)):
         fn = "Threads - %s.canvas" % safe_name(area)
@@ -1207,8 +1303,8 @@ def dashboard_section(reg: dict) -> list:
               "  💡 %s" % (P.get(t, "summary", "summary") or "-")]
     hints = [e for e in S.visible(reg) if e.get("thread_hint") and thread_of(reg, e["client_id"]) is None]
     for e in hints:
-        L.append("- 🧲 Maybe this star fits ✨ **%s**: %s (Hermes: ideas-cli constellations move %s %s)" % (
-            S.one_line(e["thread_hint"]["name"], 40), S.title_of(e), e["client_id"][:12], e["thread_hint"]["thread"]))
+        L.append("- 🧲 Belongs to ✨ **%s**? Star: %s" % (S.one_line(e["thread_hint"]["name"], 40), S.title_of(e)))
+        L.append("  " + P.footer("Hermes: ideas-cli constellations move %s %s" % (e["client_id"][:12], e["thread_hint"]["thread"])))
     inthread = set(member_map(reg))
     loose = [e for e in S.visible(reg) if e.get("state") != "dropped" and e["client_id"] not in inthread]
     tm = tmeta(reg)

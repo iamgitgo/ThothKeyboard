@@ -101,13 +101,22 @@ def build_body(model: str, text: str, cands: list, extra_topics=()) -> dict:
             "temperature": 0.2, "max_tokens": 900, "chat_template_kwargs": {"enable_thinking": False}}
 
 
+MODEL_STATS = {"calls": 0, "seconds": 0.0}      # Phase 10: how much model time one CLI run used (printed at the end of the run)
+
+
 def call_local_model(body: dict) -> str:
+    import time
     import keyboard_api as K  # the same route/headers/model pick as /v1/rewrite
     body = dict(body)
     body["model"] = body.get("model") or K.pick_model()
     req = urllib.request.Request("%s/chat/completions" % K.LM_BASE, data=json.dumps(body).encode(), headers=K.lm_headers())
-    with urllib.request.urlopen(req, timeout=90) as r:
-        out = json.load(r)["choices"][0]["message"]["content"] or ""
+    t0 = time.time()
+    try:
+        with urllib.request.urlopen(req, timeout=90) as r:
+            out = json.load(r)["choices"][0]["message"]["content"] or ""
+    finally:
+        MODEL_STATS["calls"] += 1
+        MODEL_STATS["seconds"] += time.time() - t0
     if "</think>" in out:
         out = out.split("</think>", 1)[1]
     return out.strip()

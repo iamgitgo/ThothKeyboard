@@ -466,6 +466,11 @@ def decide_messages(reg: dict, now: datetime.datetime, dry_run: bool = False) ->
     m = S.meta(reg)
     if m.get("digest_mode", "needs-decision-only") == "off":
         return []
+    # 0. one-shot lines queued by Hermes (`ideas-cli threads notify-ready`): sent once by the next tick, then cleared
+    once = [str(x) for x in (m.get("notify_once") or []) if x]
+    if once:
+        msgs.extend(once)
+        m["notify_once"] = []
     # 1. untriaged for 48 h (not a note we cannot find, not conflicts)
     stuck = []
     for e in S.visible(reg):

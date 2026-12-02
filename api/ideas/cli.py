@@ -29,7 +29,11 @@ Phase 6 (threads: related notes = one big idea; the AI proposes, Amit confirms p
   threads list | show ID | confirm ID | rename ID NAME | split ID NOTE... [--name N] | merge ID ID | reject ID | move NOTE ID
   threads pilot [--reselect]       the ~20 pilot notes (strongest links)
   threads run [--all] [--no-model] pilot run (default); --all only works after `threads run-all on` (Hermes, on Amit's say-so)
-  threads run-all on|off           the switch threads.run_all (default off)
+  threads run-all on|off           the switch threads.run_all (default off). Phase 10: the first `run --all` freezes the pictures that exist (the pilot): never
+                                   re-grouped; other notes are grouped into NEW proposed pictures, or get a 'belongs to this picture?' proposal; resumable, paced
+                                   (KB_IDEA_PACE_S, default 2 s after each model call), prints the model time used
+  threads notify-ready [TEXT]      queue ONE Telegram line (default 'Constellation proposals are ready to review'); the next tick sends it once
+  galaxy label [--no-model] [--force]   one model call: a plain main-topic label per constellation (galaxy names); galaxy list shows the galaxies
   threads eval [--no-model]        precision of each similarity signal on the labelled mini-set
   threads refresh                  regenerate Idea Threads/ notes + canvas + dashboard from the registry
 Phase 8 (chains, links, strength, thread -> project; the AI proposes, Amit decides):
@@ -236,7 +240,7 @@ def main(argv=None, now=None, llm=None, out=print) -> int:
     p.add_argument("what", choices=("write", "check"))
     p = sub.add_parser("threads")
     p.add_argument("action", choices=("list", "show", "confirm", "rename", "split", "merge", "reject", "move", "run", "run-all", "pilot", "eval", "refresh",
-                                      "chain", "chains", "links", "link", "unlink", "strength", "propose-project", "make-project", "galaxies"))
+                                      "chain", "chains", "links", "link", "unlink", "strength", "propose-project", "make-project", "galaxies", "notify-ready"))
     p.add_argument("args", nargs="*")
     p.add_argument("--no-model", action="store_true")
     p.add_argument("--all", action="store_true")
@@ -259,7 +263,9 @@ def main(argv=None, now=None, llm=None, out=print) -> int:
     p.add_argument("files", nargs="*")
     p.add_argument("--footer", action="store_true")
     p = sub.add_parser("galaxy")
-    p.add_argument("action", choices=("build", "show", "check", "privacy"))
+    p.add_argument("action", choices=("build", "show", "check", "privacy", "label", "list"))
+    p.add_argument("--no-model", action="store_true")
+    p.add_argument("--force", action="store_true")
     p.add_argument("args", nargs="*")
     p = sub.add_parser("stars")         # only `stars icon ...` lands here; every other `stars ...` is the Phase 9 alias of `threads ...`
     p.add_argument("action", choices=("icon",))
@@ -414,17 +420,25 @@ def main(argv=None, now=None, llm=None, out=print) -> int:
                 if not r["ok"]:
                     return 3
         elif a.cmd == "threads":
-            return threads_cmd(a, now, llm, out)
+            return _with_model_line(threads_cmd(a, now, llm or TH.paced(), out), out)      # real model: paused (KB_IDEA_PACE_S) after each call
         elif a.cmd == "plain":
-            return plain_cmd(a, now, llm, out)
+            return _with_model_line(plain_cmd(a, now, llm or TH.paced(), out), out)
         elif a.cmd == "readability":
             return readability_cmd(a, out)
         elif a.cmd in ("galaxy", "stars"):
-            return galaxy_cmd(a, now, out)
+            return _with_model_line(galaxy_cmd(a, now, out, llm or TH.paced()), out)
     except S.IdeaError as ex:
         out("error: %s" % ex)
         return 2
     return 0
+
+
+def _with_model_line(rc: int, out) -> int:
+    """Phase 10: say how much local-model time a long command used (nothing printed when the model was not called)."""
+    st = T.MODEL_STATS
+    if st["calls"]:
+        out("model time this command: %d call(s), %.0f s" % (st["calls"], st["seconds"]))
+    return rc
 
 
 def threads_cmd(a, now, llm, out) -> int:
@@ -478,10 +492,21 @@ def threads_cmd(a, now, llm, out) -> int:
             raise S.IdeaError("on or off")
         S.mutate(lambda r: TH.tmeta(r).__setitem__("run_all", args[0] == "on"))
         out("threads.run_all = %s" % (args[0] == "on"))
+    elif act == "notify-ready":      # Phase 10: ONE short Telegram line through the tick ('Constellation proposals are ready to review')
+        line = " ".join(args) or "Constellation proposals are ready to review"
+
+        def queue(reg):
+            m = S.meta(reg)
+            if line in (m.get("notify_once") or []):
+                return False
+            m.setdefault("notify_once", []).append(line)
+            return True
+        out("queued for the next tick: %s" % line if S.mutate(queue) else "already queued: %s" % line)
     elif act == "run":
         r = TH.run(now, llm, "all" if a.all else "pilot", use_model=not a.no_model)
-        out("threads run (%s): scope %d notes, %d pairs compared, %d model calls (%d failed); new %d, kept %d, updated %d; written %s" % (
-            "all" if a.all else "pilot", r["scope"], r["pairs"], r["model_calls"], r["failed"], len(r["new"]), len(r["kept"]), len(r["updated"]), r["written"]["canvases"]))
+        out("threads run (%s): scope %d notes, %d pairs compared, %d model calls (%d failed); new %d, kept %d, updated %d, 'belongs here?' proposals %d; written %s" % (
+            "all" if a.all else "pilot", r["scope"], r["pairs"], r["model_calls"], r["failed"], len(r["new"]), len(r["kept"]), len(r["updated"]),
+            r.get("member_hints", 0), r["written"]["canvases"]))
     elif act in ("chain", "chains", "links", "link", "unlink", "strength", "propose-project", "make-project"):
         return threads8_cmd(a, now, llm, out)
     elif act == "galaxies":
@@ -515,7 +540,7 @@ def plain_cmd(a, now, llm, out) -> int:
     return 0
 
 
-def galaxy_cmd(a, now, out) -> int:
+def galaxy_cmd(a, now, out, llm=None) -> int:
     """StarLink stage 2: galaxy.json (api/ideas/galaxy.py) and star icons. Registry + galaxy.json only; no note, no model, no message."""
     from . import galaxy as GX
     import json
@@ -525,7 +550,18 @@ def galaxy_cmd(a, now, out) -> int:
             out("icon of '%s' is now %s%s (registry only; no note changed; galaxy.json rebuilt)" % (r["title"], r["icon"], " (default)" if a.reset else ""))
             return 0
         raise S.IdeaError("usage: ideas-cli stars icon <id> <emoji>   |   ideas-cli stars icon <id> --reset")
-    if a.action == "build":
+    if a.action == "label":       # Phase 10: one local-model call gives every constellation a plain main-topic label (galaxy names come from it)
+        from . import plain as PL
+        r = PL.label_run(llm, use_model=not a.no_model, now=now, force=a.force)
+        out("galaxy labels: %d to do, %d by the model, %d by the rules" % (r["todo"], r["model"], r["rules"]))
+        TH.write_outputs(S.read(), now)
+        V.write_dashboard(S.read(), now)
+        GX.write(S.read(), now)
+    elif a.action == "list":
+        from . import plain as PL
+        for g in PL.galaxies(S.read()):
+            out("%s  %s: %s%s" % (g["id"], g["name"], ", ".join(t["name"] for t in g["threads"]), "   (only 1 constellation)" if len(g["threads"]) == 1 else ""))
+    elif a.action == "build":
         r = GX.write(S.read(), now)
         out("galaxy.json %s: %s" % ("written" if r["changed"] else "unchanged", r["path"]))
         out("counts: %s" % json.dumps(r["counts"]))

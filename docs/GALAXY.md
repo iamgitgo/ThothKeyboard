@@ -17,7 +17,7 @@ Code `api/ideas/galaxy.py`, tests `api/test_ideas_galaxy.py`, check `ideas-cli g
 | :-- | :-- | :-- |
 | `schema_version` | int | `1`. Breaking changes raise it; a viewer must refuse a higher major version |
 | `meta` | object | see below |
-| `galaxies` | array | `{id, name, topic, gloss, constellation_ids[]}`; id `gx-<topic slug>`; sorted by size |
+| `galaxies` | array | `{id, name, topic, gloss, constellation_ids[]}`; id `gx-<label slug>`; sorted by size. Phase 10: `topic` is the plain main-topic label of the picture(s) ("Perfume and Beauty"), `name` = "<label> galaxy", `gloss` = the label in lower case. Pictures with the same label share a galaxy; pictures whose notes are really linked (average note-to-note model score 0.45+, or a Starline of strength 2+) are joined; at most 6 pictures per galaxy; a galaxy with one picture is allowed. Labels come from `ideas-cli galaxy label` (one local-model call, stored in registry `meta.galaxy_labels`); without a label the first two telling words of the picture's name are used |
 | `constellations` | array | see below; sorted by id |
 | `loose` | object | `{id:"loose", name, faint:true, star_ids[]}` |
 | `stars` | array | see below; sorted by id |
@@ -36,7 +36,7 @@ Code `api/ideas/galaxy.py`, tests `api/test_ideas_galaxy.py`, check `ideas-cli g
 | `next_step` | plain next step |
 | `role` | `main variation research supplier plan duplicate` or `loose` |
 | `icon` / `icon_custom` | one emoji; default by role 👑 👯 📚 🛠️ 🗺️ 👀, loose = ⭐; `icon_custom` true when Amit set it with `ideas-cli stars icon <id> <emoji>` (registry field `icon`, never in a note; `--reset` removes it) |
-| `brightness` | 1-5 (best-note score total / 15 mapped with the Phase 9 bands) |
+| `brightness` | 1-5, RELATIVE (Phase 10 quantile bands over all stars). Triage totals bunch up (46 of 75 stars were 9 to 11 out of 15, all 4 stars on the old fixed scale). Rank key = triage total, then impact, then fit, then low effort; a star's place = share of stars scoring lower + half of its ties. Place below 10% = 1 (dim), below 30% = 2, below 70% = 3, below 90% = 4, else 5 (very bright). Equal scores get equal brightness. Constellation brightness is unchanged (strength guide bands) |
 | `constellation_id` | id or `null` (loose) |
 | `area`, `topics[]` | the note's organizer area (fixed enum) and 1-3 topics |
 | `state`, `state_label` | registry state (`triaged parked ...`) and its plain name (Sorted, Sleeping ...) |

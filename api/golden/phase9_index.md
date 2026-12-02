@@ -20,15 +20,11 @@ generated: true
 
 These are suggestions. The AI picked the main topic of each picture.
 
-- 🌌 **Brands and Websites galaxy** (brands and websites)
+- 🌌 **Thread About galaxy** (thread about)
+  - ✨ [Thread about Gift hamper idea](obsidian://open?vault=MainSync&file=_Notes%20System%2FIdea%20Threads%2FThread%20about%20Gift%20hamper%20idea)
   - ✨ [Thread about Glitter tumbler business](obsidian://open?vault=MainSync&file=_Notes%20System%2FIdea%20Threads%2FThread%20about%20Glitter%20tumbler%20business)
   - ✨ [Thread about Kpop agency blueprint](obsidian://open?vault=MainSync&file=_Notes%20System%2FIdea%20Threads%2FThread%20about%20Kpop%20agency%20blueprint)
-- 🌌 **Packaging galaxy** (boxes and packing)
-  - ✨ [Thread about Gift hamper idea](obsidian://open?vault=MainSync&file=_Notes%20System%2FIdea%20Threads%2FThread%20about%20Gift%20hamper%20idea)
-  - _Only 1 picture here so far._
-- 🌌 **Sourcing galaxy** (finding makers and materials)
   - ✨ [Thread about Lavender candle line](obsidian://open?vault=MainSync&file=_Notes%20System%2FIdea%20Threads%2FThread%20about%20Lavender%20candle%20line)
-  - _Only 1 picture here so far._
 
 ## 🤔 Maybe (waiting for you)
 
@@ -39,7 +35,7 @@ These are suggestions. The AI picked the main topic of each picture.
 
 ### ✨ [Thread about Glitter tumbler business](obsidian://open?vault=MainSync&file=_Notes%20System%2FIdea%20Threads%2FThread%20about%20Glitter%20tumbler%20business)
 
-☀️ ★★★★☆ bright · ⭐ 3 stars · 🚀 3 of 5 steps ready
+☀️ ★★★★☆ bright · ⭐ 3 stars · 🚀 2 of 5 steps ready
 💡 One big idea around Glitter tumbler business.
 
 ### ✨ [Thread about Kpop agency blueprint](obsidian://open?vault=MainSync&file=_Notes%20System%2FIdea%20Threads%2FThread%20about%20Kpop%20agency%20blueprint)

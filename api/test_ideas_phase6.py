@@ -495,12 +495,12 @@ class TestOutputs(Base):
         self.assertTrue(TH.validate_canvas({"nodes": [n], "edges": [{"id": "e" * 16, "fromNode": n["id"], "toNode": n["id"], "fromSide": "middle"}]}))
 
     def test_canvas_cap_splits_per_area(self):
+        """Phase 10: a canvas that gets too big is split per GALAXY (it used to be per area)."""
+        from ideas import plain as PL
         old = TH.CANVAS_NODE_CAP
         TH.CANVAS_NODE_CAP = 6
         try:
             reg = S.read()
-            for e in reg["ideas"]:
-                e["area"] = "Creative" if e["client_id"] in (self.ids["k1"], self.ids["k2"], self.ids["k3"], self.ids["t1"], self.ids["t2"], self.ids["t3"]) else "Business"
             cans = TH.canvases(reg)
             self.assertIn("Threads.canvas", cans)
             self.assertGreaterEqual(len(cans), 3)
@@ -508,7 +508,7 @@ class TestOutputs(Base):
                 self.assertEqual(TH.validate_canvas(doc), [], name)
                 self.assertLessEqual(len([n for n in doc["nodes"] if n["type"] == "file" and n["file"].endswith(".md")]), 6)
             TH.write_outputs(reg, NOW)
-            self.assertTrue(os.path.exists(os.path.join(TH.threads_dir(), "Threads - Business.canvas")))
+            self.assertTrue(os.path.exists(os.path.join(TH.threads_dir(), "Threads - %s.canvas" % TH.safe_name(PL.galaxies(reg)[0]["name"]))))
         finally:
             TH.CANVAS_NODE_CAP = old
         TH.write_outputs(S.read(), NOW)     # back to one canvas: stale per-area canvases are removed
@@ -547,7 +547,7 @@ class TestOutputs(Base):
         self.assertNotIn("thread_hint", next(e for e in reg["ideas"] if e["client_id"] == other["client_id"]))
         self.assertIsNone(TH.thread_of(reg, new["client_id"]), "a hint never joins the note")
         V.write_dashboard(reg, NOW)
-        self.assertIn("Maybe this star fits", open(S.dashboard_path(), encoding="utf-8").read())
+        self.assertIn("Belongs to ✨", open(S.dashboard_path(), encoding="utf-8").read())
         TH.move(new["client_id"], hint["thread"], NOW)
         self.assertNotIn("thread_hint", next(e for e in S.read()["ideas"] if e["client_id"] == new["client_id"]))
 
