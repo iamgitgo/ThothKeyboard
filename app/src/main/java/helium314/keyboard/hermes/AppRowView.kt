@@ -14,6 +14,7 @@ import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
+import helium314.keyboard.latin.R
 import helium314.keyboard.latin.common.ColorType
 import helium314.keyboard.latin.settings.Settings
 import java.lang.ref.WeakReference
@@ -53,6 +54,17 @@ class AppRowView @JvmOverloads constructor(context: Context, attrs: AttributeSet
         }
         scroll.scrollTo(0, 0)
         visibility = VISIBLE
+    }
+
+    /** Row position (live): above = first child of the keyboard frame (over the icon bar), below = right after the icon bar (old order). */
+    fun place(above: Boolean) {
+        val p = parent as? ViewGroup ?: return
+        val strip = p.findViewById<View>(R.id.strip_container) ?: return
+        val i = p.indexOfChild(this); val s = p.indexOfChild(strip)
+        if (above && i == 0 || !above && i == s + 1) return
+        val lp = layoutParams
+        p.removeView(this)
+        p.addView(this, if (above) 0 else p.indexOfChild(strip) + 1, lp)
     }
 
     private var restore: Runnable? = null
@@ -137,7 +149,8 @@ object ThothAppRows {
             if (r == null && !pkg.isNullOrBlank() && hide == null && AppRowProfiles.profileOf(pkg) == null && pkg != ctx.packageName) {
                 recent.remove(pkg); recent.addFirst(pkg); while (recent.size > 8) recent.removeLast()
             }
-            current = r; keep = cfg.keepTotalHeight
+            current = r; keep = cfg.keepTotalHeight; lastAbove = cfg.rowAbove
+            host?.get()?.place(cfg.rowAbove) // live: the order follows the setting at the next field
             host?.get()?.show(r)
         } catch (_: Exception) { // a problem in the row must never stop typing: no row, keys at the slider height
             current = null
@@ -153,6 +166,7 @@ object ThothAppRows {
     @JvmStatic fun keyHeight(res: Resources, defaultPx: Int, scale: Float): Int =
         AppRowProfiles.keysHeightPx(defaultPx, scale, rowPx(res), keep)
 
+    @Volatile private var lastAbove = true
     @Volatile private var keep = true // cached from the saved choices in prepare()
 
     /** Core hook (KeyboardSwitcher.updateInsets): the row sits above the keys, so the visible top moves up by its height. */

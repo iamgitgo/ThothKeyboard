@@ -4,6 +4,7 @@ package helium314.keyboard.hermes
 import android.app.Activity
 import android.app.AlertDialog
 import android.os.Bundle
+import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.CheckBox
@@ -88,6 +89,19 @@ class ThothAppRowsActivity : Activity() {
             setOnCheckedChangeListener { _, on -> change(cfg.copy(keepTotalHeight = on)) }
         })
         col.addView(text("Same setting as Appearance > Keyboard height scale (portrait). Off here: the row is extra height and the keys keep the slider size.", 12f))
+
+        // ---- row position ----
+        col.addView(text("Row position", 17f, dp(16)))
+        col.addView(android.widget.RadioGroup(this).apply {
+            tag = "approw_pos"
+            listOf(true to "Above the icon bar (default)", false to "Below the icon bar").forEach { (above, label) ->
+                addView(android.widget.RadioButton(context).apply {
+                    id = View.generateViewId(); text = label; textSize = 14f; tag = if (above) "approw_pos_above" else "approw_pos_below"; isChecked = cfg.rowAbove == above
+                    setOnClickListener { change(cfg.copy(rowAbove = above)) }
+                })
+            }
+        })
+        col.addView(text("Applies at the next field you tap. The height does not change either way.", 12f))
 
         // ---- profiles ----
         col.addView(text("Apps", 17f, dp(16)))

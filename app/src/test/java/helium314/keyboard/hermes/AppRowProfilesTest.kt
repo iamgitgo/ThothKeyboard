@@ -176,6 +176,30 @@ class AppRowProfilesTest {
         assertEquals(c, back)
     }
 
+    // ---------------- row position ----------------
+
+    @Test fun rowPositionDefaultsToAbove() {
+        assertTrue(Config().rowAbove)
+        assertTrue(AppRowProfiles.parse("master=1\nkeep=1\n").rowAbove) // old saves without a pos line = above
+        assertTrue(AppRowProfiles.parse(null).rowAbove)
+    }
+
+    @Test fun rowPositionSwitchesAndPersists() {
+        val below = cfg.copy(rowAbove = false)
+        assertFalse(AppRowProfiles.parse(AppRowProfiles.serialize(below)).rowAbove)
+        val back = AppRowProfiles.parse(AppRowProfiles.serialize(below)).copy(rowAbove = true)
+        assertTrue(AppRowProfiles.parse(AppRowProfiles.serialize(back)).rowAbove)
+        assertEquals(below, AppRowProfiles.parse(AppRowProfiles.serialize(below)))
+        assertFalse(AppRowProfiles.parse("pos=below").rowAbove)
+        assertTrue(AppRowProfiles.parse("pos=rubbish").rowAbove)
+    }
+
+    @Test fun rowPositionDoesNotChangeTheRowOrHeight() {
+        val a = row("com.whatsapp", cfg)!!; val b = row("com.whatsapp", cfg.copy(rowAbove = false))!!
+        assertEquals(a.buttons, b.buttons)
+        assertNull(row("com.whatsapp", cfg.copy(rowAbove = false, master = false)))
+    }
+
     @Test fun brokenSavedTextFallsBackToDefaults() {
         assertEquals(Config(), AppRowProfiles.parse(null))
         assertEquals(Config(), AppRowProfiles.parse(""))

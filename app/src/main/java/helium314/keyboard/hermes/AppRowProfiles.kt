@@ -84,7 +84,7 @@ object AppRowProfiles {
     data class PState(val on: Boolean? = null, val order: List<Btn>? = null, val hidden: Set<Btn> = emptySet())
 
     data class Config(val master: Boolean = true, val states: Map<String, PState> = emptyMap(), val genericApps: Set<String> = emptySet(),
-                      val keepTotalHeight: Boolean = true) {
+                      val keepTotalHeight: Boolean = true, val rowAbove: Boolean = true) { // rowAbove: row over the icon bar (default) or below it (old order)
         fun state(p: Profile) = states[p.id] ?: PState()
         fun isOn(p: Profile) = state(p).on ?: p.onByDefault
         /** The full list in the user's order (hidden ones included, so Settings can show and un-hide them). */
@@ -132,6 +132,7 @@ object AppRowProfiles {
     fun serialize(c: Config): String = buildString {
         append("master=").append(if (c.master) 1 else 0).append('\n')
         append("keep=").append(if (c.keepTotalHeight) 1 else 0).append('\n')
+        append("pos=").append(if (c.rowAbove) "above" else "below").append('\n') // missing line = above
         c.states.forEach { (id, s) ->
             append("p|").append(id).append('|').append(when (s.on) { true -> "1"; false -> "0"; null -> "-" }).append('|')
                 .append(s.order?.joinToString(",") { it.id } ?: "-").append('|')
@@ -142,12 +143,13 @@ object AppRowProfiles {
 
     fun parse(raw: String?): Config {
         if (raw.isNullOrBlank()) return Config()
-        var master = true; var keep = true
+        var master = true; var keep = true; var above = true
         val states = LinkedHashMap<String, PState>(); val generic = LinkedHashSet<String>()
         raw.lineSequence().forEach { line ->
             when {
                 line.startsWith("master=") -> master = line.substringAfter('=') != "0"
                 line.startsWith("keep=") -> keep = line.substringAfter('=') != "0"
+                line.startsWith("pos=") -> above = line.substringAfter('=').trim() != "below"
                 line.startsWith("g|") -> line.substringAfter('|').trim().takeIf { it.isNotEmpty() && it.length <= 120 }?.let { if (generic.size < MAX_GENERIC_APPS) generic += it }
                 line.startsWith("p|") -> {
                     val f = line.split('|')
@@ -159,7 +161,7 @@ object AppRowProfiles {
                 }
             }
         }
-        return Config(master, states, generic, keep)
+        return Config(master, states, generic, keep, above)
     }
 
     // ---------------- resolution ----------------
