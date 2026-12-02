@@ -21,6 +21,7 @@ import json
 import os
 import re
 
+from . import plain as P
 from . import store as S
 from . import threads as TH
 from . import triage as T
@@ -628,37 +629,30 @@ def _note_link(e: dict) -> str:
     return "[%s](%s)" % (S.title_of(e), S.note_url(e))
 
 
-def thread_sections(reg: dict, t: dict) -> dict:
-    """-> {'chain': [lines], 'connected': [lines], 'strength': [lines]} for TH.render_thread."""
-    byid = _byid(reg)
-    d = derive(reg, t)
-    ch = ["## Chain", ""]
-    if not d:
-        ch += ["_No chain yet._ Hermes: `ideas-cli threads chain %s build`" % t["id"]]
-    else:
-        ch += ["A PROPOSAL: the order to take this idea from product to first test. %d of %d steps backed by your notes, %d weak, %d missing. %s%s" % (
-            d["backed"], d["total"], d["weak"], d["missing"], "Edited by you." if d["locked"] else "Proposed by %s." % ("the local model" if d["source"] == "model" else "role rules (no model)"),
-            " **Members changed since it was built: rebuild.**" if d["stale"] else ""), ""]
-        for i, s in enumerate(d["steps"], 1):
-            notes = ", ".join(_note_link(byid[n]) for n in s["notes"] if n in byid) or "no note"
-            ch.append("%d. **%s** `%s` [%s] - %s (%s)" % (i, S.one_line(s["title"], 70), s["id"], s["status"], S.one_line(s["why"], 110), notes))
-        ch += ["", "Flow: " + " -> ".join(S.one_line(s["title"], 40) for s in d["steps"]), "", "## Gaps", ""]
-        ch += ["- " + S.one_line(g, 120) for g in d["gaps"]] or ["_No gaps: every step has a backing note._"]
-        ch += ["", "Edit the order: `ideas-cli threads chain %s reorder|add-step|drop-step|rename-step`." % t["id"]]
-    cn = ["## Connected threads", ""]
-    links = links_of(reg, t)
-    for other, r in links:
-        if r["type"] == "depends-on":
-            way = "this thread depends on" if r["a"] == t["id"] else "depends on this thread:"
+def starline_lines(reg: dict, t: dict) -> list:
+    """Plain lines for '🔗 Starlines to other constellations' (a starline here = a link between two constellations)."""
+    L = []
+    for other, r in links_of(reg, t):
+        typ = r["type"]
+        nm = "✨ [%s](%s)" % (S.one_line(other["name"], 50), TH.thread_url(reg, other))
+        if typ == "depends-on":
+            head = ("This picture needs %s first." % nm) if r["a"] == t["id"] else ("%s needs this picture first." % nm)
         else:
-            way = "with"
-        cn.append("- **%s** %s [%s](%s) (%s): %s%s" % (r["type"], way, S.one_line(other["name"], 50), TH.thread_url(reg, other),
-                                                      STRENGTH_WORD.get(int(r.get("strength") or 0), "?"), S.one_line(r.get("reason"), 110), " (added by you)" if r.get("by") == "amit" else " (AI proposal)"))
-    if not links:
+            head = "%s · **%s**" % (nm, P.LINK_PLAIN.get(typ, typ))
+        L += ["- 🔗 %s" % head, "  %s · %s" % (P.LINK_STRENGTH.get(int(r.get("strength") or 0), "link"), "you added this" if r.get("by") == "amit" else "the AI's idea")]
+        why = P.get(r, "reason", "reason")
+        if why:
+            L.append("  Why: %s" % why)
+        L.append("")
+    if not L:
         n = checked_count(reg, t)
-        cn.append("_No clear link to another thread%s._" % (" (the model checked %d pair(s) and found none)" % n if n else " found; not checked yet"))
-    st = ["## Strength", "", strength_line(reg, t), "", "Formula: " + STRENGTH_FORMULA]
-    return {"chain": ch, "connected": cn, "strength": st}
+        L = ["None yet.", "The AI checked %s. It found no clear link." % P.plural(n, "other picture") if n else "Not checked yet."]
+    return L
+
+
+def progress_plain(reg: dict, t: dict) -> str:
+    d = derive(reg, t)
+    return "no Path yet" if not d else "%d of %d steps ready" % (d["backed"], d["total"])
 
 
 # ----------------------------------------------------------------------------- thread -> project (draft, then confirmed write)
@@ -675,41 +669,50 @@ def first_test(reg: dict, t: dict) -> str:
     ts = [s for s in (d["steps"] if d else []) if s["stage"] == "test"]
     if ts:
         s = ts[0]
-        return "%s - %s%s" % (s["title"], s["why"], "" if s["status"] == "backed" else " (no note backs this test yet: define it first)")
-    return "%s (not defined yet: build the chain first)" % S.one_line(t.get("next_step") or "Decide one small test", 140)
+        txt = P.get(s, "title", "title").rstrip(".")
+        why = P.get(s, "why", "why")
+        return "%s%s%s" % (txt, (" - " + why) if why else "", "" if s["status"] == "backed" else " (no star backs this test yet: define it first)")
+    return "%s (not defined yet: build the Path first)" % (P.get(t, "next_step", "next_step").rstrip(".") or "Pick one small test")
 
 
 def project_page(reg: dict, t: dict, now, draft: bool) -> str:
+    """A Mission page (plain wording). Keeps `thread_id:` in the front matter: make_project uses it to recognise its own page."""
     byid = _byid(reg)
     d = derive(reg, t)
     name = S.one_line(t["name"], 60)
     L = ["---", "title: %s" % json.dumps(name, ensure_ascii=False), "type: project", "status: %s" % ("draft" if draft else "planning"), "updated: %s" % now.strftime("%Y-%m-%d"),
-         "sensitivity: internal", "tags: [project, idea-thread]", "thread_id: %s" % t["id"], "---", "", "# Project: %s" % name, ""]
+         "sensitivity: internal", "tags: [project, idea-thread]", "thread_id: %s" % t["id"], "---", "", "# %s: %s" % (P.MISSION, name), ""]
     if draft:
-        L += ["> DRAFT proposed by the idea system from thread `%s`. Nothing is written to the Agent Log until you confirm (`ideas-cli threads make-project %s --confirmed-by-amit`)." % (t["id"], t["id"]), ""]
-    L += ["## Goal", "", S.one_line(t["summary"], 220), "", "## Chain (as tasks)", ""]
+        L += ["> [!warning] 📝 This is only a draft",
+              "> The idea system made it from the constellation `%s`." % t["id"],
+              "> Nothing is written to the Agent Log until you say yes.",
+              "> (Hermes: ideas-cli constellations make-project %s --confirmed-by-amit)" % t["id"], ""]
+    L += ["## 🎯 Goal", "", P.get(t, "summary", "summary") or "-", "", "## 🚀 The Path (as tasks)", ""]
     if d:
         for i, s in enumerate(d["steps"], 1):
             src = ", ".join("[[%s]]" % S.title_of(byid[n]) for n in s["notes"] if n in byid)
-            L.append("- [ ] %d. **%s** (%s) - %s%s" % (i, S.one_line(s["title"], 70), s["status"], S.one_line(s["why"], 110), (" Sources: " + src) if src else ""))
+            L.append("- [ ] %d. %s **%s**" % (i, P.step_tag(s["status"]), P.get(s, "title", "title")))
+            L.append("  Why: %s%s" % (P.get(s, "why", "why") or "-", (" · ⭐ " + src) if src else ""))
     else:
-        L.append("- [ ] 1. Build the chain first (no chain yet)")
-    L += ["", "## Research tasks (gaps)", ""]
+        L.append("- [ ] 1. Build the Path first (there is no Path yet)")
+    L += ["", "## 🌑 Dark spots (learn these first)", ""]
     gaps = [s for s in (d["steps"] if d else []) if s["status"] != "backed"]
-    L += ["- [ ] Research: %s (%s) - %s" % (S.one_line(s["title"], 70), "nothing written yet" if s["status"] == "missing" else "only loosely covered", S.one_line(s["why"], 100)) for s in gaps] or ["_No gaps: every step has a backing note._"]
-    L += ["", "## First small test", "", "- [ ] " + S.one_line(first_test(reg, t), 220), "", "## Source notes (MainSync)", "",
-          "_Wikilinks below name the MainSync notes; wikilinks across vaults may not resolve, so each has an open link._", ""]
+    L += ["- [ ] Find out: **%s** (%s)" % (P.get(s, "title", "title"), P.STEP[s["status"]][1]) for s in gaps] or ["☀️ None. Every step has a star behind it."]
+    L += ["", "## 👉 First small test", "", "- [ ] " + first_test(reg, t), "", "## ⭐ Source stars (MainSync)", "",
+          "_Links in [[double brackets]] name the MainSync notes. They may not open from this vault, so each star also has an open link._", ""]
     order = {r: i for i, r in enumerate(TH.ROLES)}
     for m in sorted(t["members"], key=lambda m: (order.get(m["role"], 9), m["id"])):
         e = byid.get(m["id"])
         if e:
-            L.append("- [[%s]] (%s) - %s ([open in MainSync](%s))" % (S.title_of(e), m["role"], S.one_line(m.get("how"), 100) or "-", S.note_url(e)))
+            L.append("- %s: [[%s]] · %s ([open in MainSync](%s))" % (P.role_tag(m["role"]), S.title_of(e), P.get(m, "how", "how") or "-", S.note_url(e)))
     links = links_of(reg, t)
     if links:
-        L += ["", "## Connected threads", ""] + ["- %s: %s (%s)" % (S.one_line(o["name"], 50), S.one_line(r.get("reason"), 110), r["type"]) for o, r in links]
-    L += ["", "## Strength", "", strength_line(reg, t), "", "## What's next", "", "First action: " + S.one_line(first_test(reg, t), 200), ""]
+        L += ["", "## 🔗 Connected constellations", ""] + ["- ✨ %s · %s: %s" % (S.one_line(o["name"], 50), P.LINK_PLAIN.get(r["type"], r["type"]), P.get(r, "reason", "reason") or "-") for o, r in links]
+    sc = strength(reg, t)["score"]
+    L += ["", "## ☀️ Brightness", "", P.bright_long(sc), "", "## 👉 What is next", "", "First action: " + first_test(reg, t), ""]
     if not draft:
-        L += ["## State", "", "%s: created from the confirmed idea thread `%s` on your say-so." % (now.strftime("%Y-%m-%d"), t["id"]), ""]
+        L += ["## 📌 State", "", "%s: made from the constellation `%s` after you said yes." % (now.strftime("%Y-%m-%d"), t["id"]), ""]
+    L += ["---", "", P.footer("Tech bits: constellation id %s · strength score %d out of 100" % (t["id"], sc)), P.footer("How brightness works: " + P.FORMULA_PLAIN), ""]
     return "\n".join(L)
 
 
@@ -732,8 +735,8 @@ def propose_project(ref: str, now=None, dry_run: bool = False) -> dict:
 def _projects_row(reg: dict, t: dict, name: str, now) -> str:
     d = derive(reg, t)
     nxt = S.one_line(first_test(reg, t), 120)
-    return "| **%s** (%s) | 🟡 Planned from idea thread (%s) | %s | %s | [[Projects/%s]] |" % (
-        name, S.one_line(t["summary"], 80), progress_text(reg, t), now.strftime("%m-%d"), nxt, name)
+    return "| **%s** (%s) | 🟡 Planned from a constellation (%s) | %s | %s | [[Projects/%s]] |" % (
+        name, S.one_line(P.get(t, "summary", "summary") or t["summary"], 80), progress_plain(reg, t), now.strftime("%m-%d"), nxt, name)
 
 
 def _insert_table_row(path: str, row: str, marker: str):
@@ -808,8 +811,8 @@ def make_project(ref: str, confirmed_by_amit: bool = False, open_loop: bool = Fa
             os.fsync(f.fileno())
         res["row_added"] = _insert_table_row(os.path.join(projects, "_Projects.md"), _projects_row(reg, t, name, now), "[[Projects/%s]]" % name)
         if open_loop:
-            row = "| **%s** | **%s:** project created from idea thread `%s`. [[Projects/%s]] | %s |" % (
-                S.one_line("Idea thread: " + t["name"], 80), now.strftime("%m-%d"), t["id"], name, S.one_line(first_test(reg, t), 120))
+            row = "| **%s** | **%s:** Mission made from the constellation `%s`. [[Projects/%s]] | %s |" % (
+                S.one_line("Constellation: " + t["name"], 80), now.strftime("%m-%d"), t["id"], name, S.one_line(first_test(reg, t), 120))
             B.insert_loop_row(os.path.join(S.agentlog(), "Open Loops.md"), row)
             res["loop_added"] = True
         dp = draft_path(reg, t)

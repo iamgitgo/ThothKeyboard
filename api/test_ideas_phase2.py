@@ -251,8 +251,8 @@ class Discovery(Base):
         self.assertTrue(e["rereview"])
         self.assertEqual(e["title"], "Lavender candle")
         self.assertEqual(e["sha256"], sha_before)
-        self.assertIn("Needs your decision", V.render_dashboard(self.reg(), T0))
-        self.assertIn("Note changed after review", V.render_dashboard(self.reg(), T0))
+        self.assertIn("## 👋 Waiting for you", V.render_dashboard(self.reg(), T0))
+        self.assertIn("You changed these notes after we looked", V.render_dashboard(self.reg(), T0))
         C.main(["accept-change", e["client_id"]], now=T0, out=lambda *_: None)
         self.assertEqual(self.entry("Untitled")["state"], "inbox")
 
@@ -681,10 +681,10 @@ class Dashboard(Base):
         self.note("Waiting.md", "inbox idea\n", age_min=5)
         C.tick(T0, None)
         md = open(os.path.join(self.ms, "_Notes System", "Ideas Dashboard.md")).read()
-        for h in ("## Inbox (oldest first)", "## Needs your decision", "## This week", "## Active", "## Parked by topic", "## By topic"):
+        for h in ("## 📥 New ideas (oldest first)", "## 👋 Waiting for you", "## 📅 This week", "## ▶️ Doing now", "## 😴 Sleeping (by topic)", "## 🏷️ By topic"):
             self.assertIn(h, md)
-        self.assertIn("### Packaging (3 parked) - next wake-up 2027-01-05, 1 waiting on a condition", md)
-        self.assertIn("wakes 2027-01-05", md); self.assertIn("when: after the India trip", md)
+        self.assertIn("### Packaging (3 sleeping) · next wake-up 2027-01-05, 1 wait for something to happen", md)
+        self.assertIn("wakes on 2027-01-05", md); self.assertIn("when: after the India trip", md)
         self.assertIn("obsidian://open?vault=MainSync&file=_New%20Notes%20Inbox%2FWaiting", md)
         self.assertNotIn("<script>", md); self.assertNotIn("](http://evil", md); self.assertNotIn("x</script>", md)
         self.assertEqual(V.write_dashboard(self.reg(), T0), False)       # idempotent: nothing to change
@@ -698,7 +698,7 @@ class Dashboard(Base):
         C.tick(T0, lambda b: (_ for _ in ()).throw(OSError("off")), limit=0)
         md = open(os.path.join(self.ms, "_Notes System", "Ideas Dashboard.md")).read()
         self.assertLess(md.index("Old one"), md.index("New one"))
-        self.assertIn("over 48 h", md.split("## Needs")[0].split("Old one")[1])
+        self.assertIn("more than 2 days", md.split("## 👋 Waiting")[0].split("Old one")[1])
 
     def test_dry_run_prints_changes_and_writes_nothing(self):
         p = self.note("Untitled.md", "an idea\n")

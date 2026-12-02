@@ -453,16 +453,17 @@ class TestOutputs(Base):
     def test_index_note(self):
         TH.confirm(self.thread_with("c1")["id"], NOW)
         idx = self.read("Threads.md")
-        self.assertIn("1 confirmed | 3 proposed | 6 loose notes", idx)
-        self.assertIn("PILOT", idx)
-        self.assertLess(idx.index("## Confirmed"), idx.index("## Proposed"))
+        self.assertIn("🤔 **3** waiting for you · ✅ **1** yes · ⭐ **6** stars on their own", idx)
+        self.assertIn("# ✨ Constellations", idx)
+        self.assertLess(idx.index("## 🤔 Maybe"), idx.index("## ✅ Yes, it is real"))
         self.assertIn("generated: true", idx)
 
     def test_thread_note_content(self):
         t = self.thread_with("c1")
         txt = self.read(TH.thread_fname(S.read(), t) + ".md")
-        for needle in ("**Big idea:**", "## Members", "## How they connect", "## Next step (suggestion)", "## Related threads", "obsidian://open?vault=MainSync&file=",
-                       "**main**", "**supplier**", "thread_id: " + t["id"]):
+        for needle in ("## 💡 In one line", "## 🚀 The Path (do these in order)", "## 🌑 Dark spots (what we still need)", "## ⭐ The stars in this picture",
+                       "## 🔗 Starlines to other constellations", "## 👉 Do this next", "obsidian://open?vault=MainSync&file=",
+                       "👑 Boss star", "🛠️ Maker star", "thread_id: " + t["id"]):
             self.assertIn(needle, txt)
         self.assertNotIn("obsidian://open?vault=MainSync&file=_New", txt)
 
@@ -515,10 +516,10 @@ class TestOutputs(Base):
 
     def test_dashboard_shows_threads_first_then_loose(self):
         dash = open(S.dashboard_path(), encoding="utf-8").read()
-        self.assertIn("## Idea threads", dash)
-        self.assertLess(dash.index("## Idea threads"), dash.index("## Inbox"))
-        self.assertIn("4 notes, best score", dash)
-        self.assertIn("6 loose notes", dash)
+        self.assertIn("## ✨ Constellations", dash)
+        self.assertLess(dash.index("## ✨ Constellations"), dash.index("## 📥 New ideas"))
+        self.assertIn("⭐ 4 stars", dash)
+        self.assertIn("6 stars are on their own", dash)
 
     def test_topic_review_threads_first(self):
         reg = S.read()
@@ -528,9 +529,9 @@ class TestOutputs(Base):
         S.mutate(lambda r: r["ideas"].__setitem__(slice(None), reg["ideas"]))
         rv = V.build_review(S.read(), "Sourcing", NOW)
         txt = V.render_review(rv, NOW)
-        self.assertRegex(txt, r"Thread \*\*.*\*\*: \d notes, best score \d+")
+        self.assertRegex(txt, r"✨ \*\*.*\*\* · \d stars? · best star scores \d+")
         first_loose = min([txt.index(S.title_of(e)) for e in S.read()["ideas"] if e["client_id"].startswith("bf-n") and S.title_of(e) in txt] or [10 ** 9])
-        self.assertLess(txt.index("Thread **"), first_loose)
+        self.assertLess(txt.index("✨ **"), first_loose)
 
     def test_new_idea_is_matched_not_joined(self):
         TH.confirm(self.thread_with("c1")["id"], NOW)
@@ -546,7 +547,7 @@ class TestOutputs(Base):
         self.assertNotIn("thread_hint", next(e for e in reg["ideas"] if e["client_id"] == other["client_id"]))
         self.assertIsNone(TH.thread_of(reg, new["client_id"]), "a hint never joins the note")
         V.write_dashboard(reg, NOW)
-        self.assertIn("Belongs to thread", open(S.dashboard_path(), encoding="utf-8").read())
+        self.assertIn("Maybe this star fits", open(S.dashboard_path(), encoding="utf-8").read())
         TH.move(new["client_id"], hint["thread"], NOW)
         self.assertNotIn("thread_hint", next(e for e in S.read()["ideas"] if e["client_id"] == new["client_id"]))
 

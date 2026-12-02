@@ -97,7 +97,7 @@ class TestChain(Base8):
         self.assertEqual(t["chain"]["progress"], {"backed": 3, "weak": 1, "missing": 1, "total": 5})
         self.assertEqual(t["chain"]["source"], "model")
         txt = open(os.path.join(TH.threads_dir(), TH.thread_fname(S.read(), t) + ".md"), encoding="utf-8").read()
-        for needle in ("## Chain", "## Gaps", "## Connected threads", "## Strength", "Flow: ", "no first test"):
+        for needle in ("## 🚀 The Path (do these in order)", "## 🌑 Dark spots (what we still need)", "## 🔗 Starlines to other constellations", "☀️ Brightness:", "Sell ten candles to friends", "(nothing written yet)", "✅", "⭕", "🟡"):
             self.assertIn(needle, txt)
 
     def test_fallback_without_model_is_deterministic(self):
@@ -178,11 +178,11 @@ class TestLinks(Base8):
         nones = [v for v in CH.tlinks(reg).values() if v["type"] == "none"]
         self.assertEqual(len(nones) + 1, 6, "all 6 thread pairs were checked; 5 honestly have no clear link")
         txt = open(os.path.join(TH.threads_dir(), TH.thread_fname(reg, self.thread("c1")) + ".md"), encoding="utf-8").read()
-        self.assertIn("**shares-resource**", txt)
-        self.assertIn("both need a wholesale supplier note", txt)
+        self.assertIn("**same supplier or tool**", txt)
+        self.assertIn("Both need a wholesale supplier note.", txt)
         txt_k = open(os.path.join(TH.threads_dir(), TH.thread_fname(reg, self.thread("k1")) + ".md"), encoding="utf-8").read()
-        self.assertIn("No clear link to another thread", txt_k)
-        self.assertIn("found none", txt_k)
+        self.assertIn("None yet.", txt_k)
+        self.assertIn("It found no clear link.", txt_k)
 
     def test_cached_pairs_are_not_asked_again(self):
         CH.find_links(self.fake, now=NOW)
@@ -272,25 +272,25 @@ class TestStrength(Base8):
     def test_formula_visible_in_notes_and_index_sorted(self):
         reg = S.read()
         idx = open(os.path.join(TH.threads_dir(), "Threads.md"), encoding="utf-8").read()
-        self.assertIn("strength = 100 x (0.20 x notes", idx)
-        self.assertIn("Sorted by strength", idx)
-        nums = [int(x) for x in re.findall(r"strength (\d+),", idx)]
-        self.assertEqual(nums, sorted(nums, reverse=True))
+        self.assertIn("Brightness is worked out from 4 things", idx)
+        self.assertIn("20 to 39 = 2", idx)
+        order = sorted(TH.live_threads(reg), key=lambda t: (-CH.strength(reg, t)["score"], -TH.best_score(reg, t), t["name"]))
+        pos = [idx.index("### ✨ [%s]" % t["name"]) for t in order]
+        self.assertEqual(pos, sorted(pos), "sorted by brightness, brightest first")
         note = open(os.path.join(TH.threads_dir(), TH.thread_fname(reg, self.thread("c1")) + ".md"), encoding="utf-8").read()
-        self.assertIn("## Strength", note)
-        self.assertIn("never an automatic decision", note)
+        self.assertIn("☀️ Brightness: ★", note)
+        self.assertIn("It is only a guide. You decide.", note)
+        self.assertIn("strength score", note)
 
     def test_dashboard_shows_confirmed_thread_progress_and_gaps(self):
         t = self.thread("c1")
         TH.confirm(t["id"], NOW)
         dash = open(S.dashboard_path(), encoding="utf-8").read()
-        line = next(l for l in dash.splitlines() if t["id"] in l)
-        self.assertIn("confirmed", line)
-        self.assertIn("strength", line)
-        self.assertIn("3 of 5 steps backed", line)
-        self.assertIn("2 gaps", line)
-        prop = next(l for l in dash.splitlines() if self.tid["k1"] in l)
-        self.assertNotIn("steps backed", prop, "only confirmed threads show the progress line")
+        i = dash.index("- ✨ [%s]" % t["name"], dash.index("## ✨ Constellations"))
+        block = dash[i:i + 400].split("\n- ")[0]
+        self.assertIn("✅ Yes", block)
+        self.assertIn("★", block)
+        self.assertIn("3 of 5 steps ready", block)
 
 
 class TestProject(Base8):
@@ -302,13 +302,13 @@ class TestProject(Base8):
         self.assertEqual(self.vault_hashes(), vault, "no note outside _Notes System changed")
         self.assertEqual(self.agentlog_hashes(), al, "the Agent Log is untouched")
         txt = open(r["path"], encoding="utf-8").read()
-        for needle in ("# Project:", "## Goal", "## Chain (as tasks)", "- [ ] 1.", "## Research tasks (gaps)", "Research:", "## First small test", "[[Lavender candle line]]", "obsidian://open?vault=MainSync"):
+        for needle in ("# 🛰️ Mission:", "## 🎯 Goal", "## 🚀 The Path (as tasks)", "- [ ] 1.", "## 🌑 Dark spots (learn these first)", "Find out:", "## 👉 First small test", "[[Lavender candle line]]", "obsidian://open?vault=MainSync"):
             self.assertIn(needle, txt)
 
     def test_dry_run_writes_nothing(self):
         r = CH.propose_project(self.tid["t1"], NOW, dry_run=True)
         self.assertFalse(os.path.exists(r["path"]))
-        self.assertIn("## Goal", r["text"])
+        self.assertIn("## 🎯 Goal", r["text"])
 
     def test_make_project_refuses_without_flag_and_for_unconfirmed(self):
         al = self.agentlog_hashes()
@@ -362,7 +362,7 @@ class TestProject(Base8):
         TH.confirm(t["id"], NOW)
         CH.make_project(t["id"], True, open_loop=True, now=NOW)
         loops = open(os.path.join(self.al, "Open Loops.md"), encoding="utf-8").read()
-        self.assertEqual(loops.count("Idea thread:"), 1)
+        self.assertEqual(loops.count("Constellation:"), 1)
         self.assertIn("[[Projects/%s]]" % TH.safe_name(t["name"]), loops)
 
     def test_never_overwrites_a_foreign_page(self):
@@ -434,16 +434,22 @@ class TestCanvas(Base8):
     def test_chain_flow_is_left_to_right_and_coloured_by_status(self):
         doc = self.canvas()
         by = {n["id"]: n for n in doc["nodes"]}
-        flow = [e for e in doc["edges"] if e.get("label") == "then"]
+        flow = [e for e in doc["edges"] if e.get("label") == "next"]
         self.assertGreaterEqual(len(flow), 4 * 3)
         for e in flow:
             a, b = by[e["fromNode"]], by[e["toNode"]]
             self.assertLess(a["x"], b["x"])
             self.assertEqual(a["y"], b["y"])
             self.assertEqual((e["fromSide"], e["toSide"]), ("right", "left"))
-        cols = {n.get("color") for n in doc["nodes"] if n["type"] == "text" and ". " in n["text"][:8]}
-        self.assertTrue(cols <= {"1", "3", "4"})
-        self.assertTrue({"1", "4"} <= cols, "a backed (green) and a missing (red) step both appear")
+        text = " ".join(n["text"] for n in doc["nodes"] if n["type"] == "text")
+        self.assertTrue("✅" in text and "⭕" in text, "a backed and a missing step both show their emoji")
+        groups = [n for n in doc["nodes"] if n["type"] == "group"]
+        self.assertEqual(len({g["color"] for g in groups}), 4, "one colour per constellation")
+        for g in groups:      # every node inside the group has the group's colour
+            inside = [n for n in doc["nodes"] if n["type"] != "group" and g["x"] <= n["x"] <= g["x"] + g["width"] and g["y"] <= n["y"] <= g["y"] + g["height"]]
+            self.assertTrue(inside and all(n.get("color") == g["color"] for n in inside))
+            self.assertIn("✨", g["label"])
+            self.assertRegex(g["label"], r"[★☆]{5}")
 
     def test_cross_thread_link_is_a_labelled_edge_between_groups(self):
         CH.find_links(self.fake, now=NOW)
@@ -451,7 +457,7 @@ class TestCanvas(Base8):
         groups = {n["id"] for n in doc["nodes"] if n["type"] == "group"}
         link = [e for e in doc["edges"] if e["fromNode"] in groups and e["toNode"] in groups]
         self.assertEqual(len(link), 1)
-        self.assertIn("shares-resource", link[0]["label"])
+        self.assertIn("same supplier or tool", link[0]["label"])
         self.assertIn("wholesale supplier", link[0]["label"])
         self.assertEqual(TH.validate_canvas(doc), [])
 

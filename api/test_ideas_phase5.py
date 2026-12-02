@@ -523,20 +523,20 @@ class TestSilentParkedProposed(Base):
         self.ready()
         C.main(["dashboard"], now=T0, out=lambda *_: None)
         md = open(S.dashboard_path(), encoding="utf-8").read()
-        need = md.split("## Needs your decision")[1].split("\n## ")[0]
-        self.assertEqual(need.count("**Backfill batch**"), 1)
-        self.assertNotIn("Proposed parked**", need)       # not 5 separate rows
+        need = md.split("## 👋 Waiting for you")[1].split("\n## ")[0]
+        self.assertEqual(need.count("**📦 Old notes:**"), 1)
+        self.assertNotIn("Put these to sleep", need)       # not 5 separate rows
         self.assertIn("ideas-cli confirm-backfill", need)
-        self.assertIn("## Backfilled (old notes)", md)
-        self.assertIn("5 old notes indexed", md)
+        self.assertIn("## 📦 Old notes", md)
+        self.assertIn("5 old notes found", md)
         self.assertIn("**Packaging**", md)
         self.assertIn("**Mon Fragrance**", md)
-        self.assertIn("## Sources", md)
-        self.assertIn("`%s` (folder, index-only): 2 files, 2 indexed, 0 skipped, 0 duplicates" % CH, md)
-        self.assertIn("`%s` (folder, properties on)" % IR.INBOX_NAME, md)
-        self.assertIn("Last scan: 2026-12-01", md)
-        self.assertIn("Backfilled, waiting for your batch confirm 5", md)
-        self.assertNotIn("## Inbox (oldest first)\n\n- ", md)   # backfill is not in the inbox list
+        self.assertIn("## 📚 Where ideas come from", md)
+        self.assertIn("`%s` (folder, we only read it): 2 files · 2 indexed · 0 skipped · 0 copies" % CH, md)
+        self.assertIn("`%s` (folder, we may add labels)" % IR.INBOX_NAME, md)
+        self.assertIn("Last look: 2026-12-01", md)
+        self.assertIn("Old notes waiting for one yes **5**", md)
+        self.assertNotIn("## 📥 New ideas (oldest first)\n\n- ", md)   # backfill is not in the inbox list
         lines = []
         C.main(["backfill", "--dry-run"], now=T0, out=lines.append)
         self.assertIn("still pending 0", lines[0])
@@ -557,9 +557,9 @@ class TestSilentParkedProposed(Base):
         self.assertFalse(any(e.get("bf_pending") for e in self.bf()))
         C.main(["dashboard"], now=T0, out=lambda *_: None)
         md = open(S.dashboard_path(), encoding="utf-8").read()
-        self.assertIn("Parked 5", md)
+        self.assertIn("Sleeping **5**", md)
         self.assertIn("### Packaging (", md)                       # the existing Parked by topic view shows them with counts
-        self.assertNotIn("**Backfill batch**", md)
+        self.assertNotIn("**📦 Old notes:**", md)
         self.assertEqual(V.decide_messages(self.reg(), T0 + datetime.timedelta(days=1)), [])
 
     def test_backfill_hidden_from_keyboard_list_until_confirmed(self):

@@ -39,6 +39,13 @@ Phase 8 (chains, links, strength, thread -> project; the AI proposes, Amit decid
   threads link ID ID [--reason R] [--type T] | unlink ID ID     add / remove a link by hand (unlink keeps the record, never re-proposed)
   threads strength                 strength guide per thread (formula printed)
   threads propose-project ID [--dry-run]   DRAFT project page into Idea Threads/_Drafts/ only
+
+Phase 9 (plain wording: Star = one idea note, Constellation = a thread, Galaxy = a group of constellations by topic, Starline = a link):
+  constellations ...               same as `threads ...` (also: stars ..., starlines ... = `threads links` by default); every old command still works
+  threads galaxies                 the proposed galaxies (constellations grouped by their main topic)
+  plain run [--no-model] [--force] plain rewrite of the model-written texts into plain_* display fields (originals untouched), then regenerate notes
+  plain show                       how many texts have a stored plain version
+  readability [FILE...] [--footer] sentence length / rare words / Devanagari / empty sections of the generated notes (default: the constellation notes + dashboard)
   threads make-project ID --confirmed-by-amit [--open-loop] [--dry-run]   the ONLY writer into the Agent Log (confirmed threads only, idempotent)
 """
 from __future__ import annotations
@@ -143,7 +150,24 @@ def review_topic(topic, now, do=None, later=None, drop=None, until=None, when=No
     return res
 
 
+ALIASES = {"constellations": "threads", "stars": "threads", "starlines": "threads"}      # Phase 9: Amit's words for the same thing
+
+
+def _alias(argv):
+    """`ideas-cli constellations|stars|starlines ...` == `ideas-cli threads ...` (starlines with no action = list the links)."""
+    argv = list(argv) if argv is not None else sys.argv[1:]
+    if argv and argv[0] in ALIASES:
+        word = argv[0]
+        argv[0] = "threads"
+        if word == "starlines" and (len(argv) == 1 or argv[1].startswith("-")):
+            argv.insert(1, "links")
+        elif len(argv) == 1:
+            argv.insert(1, "list")
+    return argv
+
+
 def main(argv=None, now=None, llm=None, out=print) -> int:
+    argv = _alias(argv)
     ap = argparse.ArgumentParser(prog="ideas-cli", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     for name in ("tick", "triage"):
@@ -201,7 +225,7 @@ def main(argv=None, now=None, llm=None, out=print) -> int:
     p.add_argument("what", choices=("write", "check"))
     p = sub.add_parser("threads")
     p.add_argument("action", choices=("list", "show", "confirm", "rename", "split", "merge", "reject", "move", "run", "run-all", "pilot", "eval", "refresh",
-                                      "chain", "chains", "links", "link", "unlink", "strength", "propose-project", "make-project"))
+                                      "chain", "chains", "links", "link", "unlink", "strength", "propose-project", "make-project", "galaxies"))
     p.add_argument("args", nargs="*")
     p.add_argument("--no-model", action="store_true")
     p.add_argument("--all", action="store_true")
@@ -216,6 +240,13 @@ def main(argv=None, now=None, llm=None, out=print) -> int:
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--confirmed-by-amit", action="store_true")
     p.add_argument("--open-loop", action="store_true")
+    p = sub.add_parser("plain")
+    p.add_argument("what", choices=("run", "show"))
+    p.add_argument("--no-model", action="store_true")
+    p.add_argument("--force", action="store_true")
+    p = sub.add_parser("readability")
+    p.add_argument("files", nargs="*")
+    p.add_argument("--footer", action="store_true")
     a = ap.parse_args(argv)
     now = now or datetime.datetime.now()
     try:
@@ -366,6 +397,10 @@ def main(argv=None, now=None, llm=None, out=print) -> int:
                     return 3
         elif a.cmd == "threads":
             return threads_cmd(a, now, llm, out)
+        elif a.cmd == "plain":
+            return plain_cmd(a, now, llm, out)
+        elif a.cmd == "readability":
+            return readability_cmd(a, out)
     except S.IdeaError as ex:
         out("error: %s" % ex)
         return 2
@@ -429,6 +464,10 @@ def threads_cmd(a, now, llm, out) -> int:
             "all" if a.all else "pilot", r["scope"], r["pairs"], r["model_calls"], r["failed"], len(r["new"]), len(r["kept"]), len(r["updated"]), r["written"]["canvases"]))
     elif act in ("chain", "chains", "links", "link", "unlink", "strength", "propose-project", "make-project"):
         return threads8_cmd(a, now, llm, out)
+    elif act == "galaxies":
+        from . import plain as P
+        for ln in P.galaxy_lines(S.read()):
+            out(ln)
     elif act == "refresh":   # regenerate the notes/canvas/dashboard from the registry (no model)
         out("refreshed: %s" % TH.write_outputs(S.read(), now))
         V.write_dashboard(S.read(), now)
@@ -437,6 +476,39 @@ def threads_cmd(a, now, llm, out) -> int:
         for ln in TE.evaluate(llm, use_model=not a.no_model):
             out(ln)
     return 0
+
+
+def plain_cmd(a, now, llm, out) -> int:
+    """Phase 9: plain_* display fields. Originals are never touched; the notes and the dashboard are regenerated afterwards."""
+    from . import plain as P
+    if a.what == "show":
+        reg = S.read()
+        todo = P.pending(reg, True, False)
+        out("plain texts: %d still to rewrite (use `ideas-cli plain run`)" % len(todo))
+        for g in P.galaxies(reg):
+            out("galaxy %s: %s" % (g["name"], ", ".join(t["name"] for t in g["threads"])))
+        return 0
+    r = P.run(llm, use_model=not a.no_model, now=now, force=a.force)
+    out("plain run: %d texts, %d by the model, %d by the rules, %d changed meanwhile and skipped" % (r["todo"], r["model"], r["rules"], r["stale"]))
+    TH.write_outputs(S.read(), now)
+    V.write_dashboard(S.read(), now)
+    return 0
+
+
+def readability_cmd(a, out) -> int:
+    from . import readability as RD
+    files = list(a.files)
+    if not files:
+        d = TH.threads_dir()
+        files = [os.path.join(d, f) for f in sorted(os.listdir(d)) if f.endswith(".md")] + [S.dashboard_path()]
+    bad = 0
+    for r in RD.check_files(files):
+        rr = RD.check(open(r["file"], encoding="utf-8").read(), skip_footer=not a.footer)
+        out(RD.summary_line(os.path.basename(r["file"]), rr))
+        out("   longest sentence: " + rr["longest_text"][:160])
+        out("   rare words (for review): " + (", ".join(rr["uncommon"]) or "none"))
+        bad += int(rr["devanagari"]) + len(rr["empty_sections"])
+    return 3 if bad else 0
 
 
 def threads8_cmd(a, now, llm, out) -> int:
