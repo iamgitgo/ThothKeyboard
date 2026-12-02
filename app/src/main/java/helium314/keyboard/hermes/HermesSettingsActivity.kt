@@ -78,6 +78,10 @@ class HermesSettingsActivity : Activity() {
             text = "Obsidian row + templates"
             setOnClickListener { startActivity(android.content.Intent(context, ThothObsidianActivity::class.java)) }
         })
+        col.addView(Button(this).apply { // App rows 12-02
+            text = "App rows (thin row above the keys) + keyboard height"
+            setOnClickListener { startActivity(android.content.Intent(context, ThothAppRowsActivity::class.java)) }
+        })
         col.addView(Button(this).apply { // hold-menus 11-29
             text = "Hold actions (long-press menus on keys)"
             setOnClickListener { startActivity(android.content.Intent(context, ThothHoldActivity::class.java)) }

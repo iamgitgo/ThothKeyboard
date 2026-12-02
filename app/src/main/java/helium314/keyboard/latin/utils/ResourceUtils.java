@@ -73,7 +73,7 @@ public final class ResourceUtils {
             return settingsValues.mFloatingHeight;
         }
         int defaultKeyboardHeight = getDefaultKeyboardHeight(res, settingsValues.mShowsNumberRow);
-        return (int)(defaultKeyboardHeight * settingsValues.mKeyboardHeightScale);
+        return helium314.keyboard.hermes.ThothAppRows.keyHeight(res, defaultKeyboardHeight, settingsValues.mKeyboardHeightScale); // App rows: with a row the keys give up its height
     }
 
     public static int getDefaultKeyboardHeight(final Resources res, final boolean showsNumberRow) {

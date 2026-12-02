@@ -2,6 +2,7 @@
 package helium314.keyboard.hermes
 
 import android.content.ClipboardManager
+import helium314.keyboard.hermes.AppRowProfiles.Btn as B // App rows: short name for the button enum in runAppRow
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
@@ -222,7 +223,7 @@ object HermesController {
     // ================================================================================================================
 
     /** Remembers the live keyboard + connection so a hold on a keyboard key (space, mic) can act without a prior open(). */
-    fun bind(ime: LatinIME, connection: RichInputConnection) { lastIme = WeakReference(ime); lastConn = WeakReference(connection); obsAutoOpen(ime) }
+    fun bind(ime: LatinIME, connection: RichInputConnection) { lastIme = WeakReference(ime); lastConn = WeakReference(connection); ThothAppRows.prepare(ime, ime.currentInputEditorInfo); obsAutoOpen(ime) }
 
     /** Password / e-mail field, banking-payment app, or no field at all: no hold menu opens. */
     fun holdFieldBlocked(): Boolean { val ime = lastIme?.get() ?: return true; return isBlocked(ime) }
@@ -469,13 +470,15 @@ object HermesController {
 
     private fun dp(v: View, n: Int) = (n * v.resources.displayMetrics.density).toInt()
 
+    private var compact = false // App rows: the Obsidian row now sits over the 38 dp app row, so its chips are a little smaller
+
     private fun chip(v: View, text: String, accent: Boolean = false, tool: Boolean = false): TextView = TextView(v.context).apply {
         this.text = text
         setTextColor(Color.WHITE)
-        textSize = 14f
+        textSize = if (compact) 13f else 14f
         typeface = Typeface.DEFAULT_BOLD
         gravity = Gravity.CENTER
-        setPadding(dp(v, 12), dp(v, 6), dp(v, 12), dp(v, 6))
+        setPadding(dp(v, if (compact) 10 else 12), dp(v, if (compact) 3 else 6), dp(v, if (compact) 10 else 12), dp(v, if (compact) 3 else 6))
         background = GradientDrawable().apply {
             cornerRadius = dp(v, 16).toFloat()
             setColor(if (accent) 0xFF1565C0.toInt() else if (tool) 0xFF2E7D32.toInt() else 0xFF455A64.toInt())
@@ -486,10 +489,13 @@ object HermesController {
     }
 
     private fun showPopup(view: View, ime: LatinIME, connection: RichInputConnection, enabled: Boolean) {
+        // App rows: the Obsidian row lies exactly over the thin app row (the icon strip stays visible); every other row covers the strip as before
+        val onRow = if (home == Page.OBSIDIAN) ThothAppRows.view() else null
+        compact = onRow != null
         val r = LinearLayout(view.context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(view, 6), dp(view, 4), dp(view, 6), dp(view, 4))
+            setPadding(dp(view, 6), dp(view, if (compact) 1 else 4), dp(view, 6), dp(view, if (compact) 1 else 4))
         }
         val scroll = HorizontalScrollView(view.context).apply {
             isHorizontalScrollBarEnabled = false
@@ -515,8 +521,9 @@ object HermesController {
         scrollRef = scroll
         render(view, ime, connection, enabled)
 
-        val loc = IntArray(2); view.getLocationInWindow(loc)
-        val pw = PopupWindow(frame, view.width, view.height.coerceAtLeast(dp(view, 44)), false)
+        val target = onRow ?: view
+        val loc = IntArray(2); target.getLocationInWindow(loc)
+        val pw = PopupWindow(frame, target.width, if (onRow != null) onRow.height else view.height.coerceAtLeast(dp(view, 44)), false)
         pw.isOutsideTouchable = false
         pw.isClippingEnabled = false
         // Keyboard window is always bottom-aligned: place exactly over the toolbar/suggestion strip.
@@ -1908,7 +1915,7 @@ object HermesController {
     /** Shows the Obsidian row by itself when the focused app is md.obsidian (switch in the Thoth Obsidian page, default on). */
     private fun obsAutoOpen(ime: LatinIME, tries: Int = 0) {
         val pkg = try { ime.currentInputEditorInfo?.packageName } catch (_: Exception) { null }
-        if (!ThothObsidianEdit.isObsidian(pkg) || !ThothObsidian.rowOn(ime)) return
+        if (!ThothObsidianEdit.isObsidian(pkg) || !ThothAppRows.isActive(AppRowProfiles.Profile.OBSIDIAN)) return // App rows: master switch + Obsidian switch + privacy gates decide
         main.postDelayed({
             val conn = lastConn?.get() ?: return@postDelayed
             val v = anchor?.get()
@@ -2078,5 +2085,75 @@ object HermesController {
             .setIntent(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(ThothPinNote.openUri(ref.vault, ref.file))))
             .build()
         obsStatus(if (sm.requestPinShortcut(info, null)) "Confirm the pin on the home screen" else "The launcher refused the pin")
+    }
+
+    // ================================================================================================================
+    // App rows (12-02): the buttons of the thin row (AppRowView / AppRowProfiles). Every button starts an EXISTING feature
+    // exactly like its own chip (same gates, same preview bars). Buttons act only on SELECTED or COPIED text (the clipboard is
+    // read only because the user tapped a button that says so); nothing reads a whole chat and nothing is sent without a tap.
+    // ================================================================================================================
+
+    /** The Obsidian chip on the app row: brings the Phase 4 chips back after the user closed them in this field. */
+    fun reopenObsidianRow() {
+        val ime = lastIme?.get() ?: return; val conn = lastConn?.get() ?: return
+        if (isBlocked(ime) || ThothLockGuard.locked(ime)) return
+        obsClosed = false
+        open(ime, conn, Page.OBSIDIAN, autoMode = false)
+    }
+
+    private fun rowToast(view: View, msg: String) { // also shown in the row itself: Android may have toasts switched off for this app
+        android.widget.Toast.makeText(view.context, msg, android.widget.Toast.LENGTH_SHORT).show(); ThothAppRows.flash(msg)
+    }
+
+    fun runAppRow(btn: AppRowProfiles.Btn, snippetFolderHint: String? = null) {
+        val ime = lastIme?.get() ?: return; val conn = lastConn?.get() ?: return; val view = anchor?.get() ?: return
+        if (isBlocked(ime)) { rowToast(view, blockedMsg(ime)); return }          // privacy gates are re-checked on every tap
+        if (ThothLockGuard.locked(ime)) { rowToast(view, ThothLockGuard.MESSAGE); return }
+        conn.finishComposingText()
+        val sel = conn.getSelectedText(0)?.toString()?.takeIf { it.isNotBlank() }?.take(MAX_CHARS)
+        // text-reading buttons: need a selection (or, for the message readers, the copied text); never the whole field
+        val needSel = btn in setOf(B.EN_ES, B.ES_EN, B.EN_ZH, B.EMAIL, B.TONE)
+        val needSelOrClip = btn in setOf(B.REPLY_SAME, B.SUMMARIZE, B.ASK_AI, B.BUY, B.SEND_MAC, B.REMIND)
+        if (needSel && sel == null) { rowToast(view, "Select the text first"); return }
+        val clip by lazy { clipboardText(view.context)?.take(MAX_CHARS) }
+        if (needSelOrClip && sel == null && clip == null) { rowToast(view, "Select or copy the text first"); return }
+        fun ai(mode: HermesMode) { openFresh(ime, conn, Page.COPIED); if (popup != null) run(view, ime, conn, ModeRef.Builtin(mode)) }
+        when (btn) {
+            B.REPLY_SAME -> ai(HermesMode.REPLY_SAME)
+            B.EN_ES -> ai(HermesMode.TRANSLATE_ES)     // the same translate-to-Spanish preview the per-app Spanish mode opens
+            B.ES_EN -> ai(HermesMode.TRANSLATE_EN)
+            B.EN_ZH -> ai(HermesMode.TRANSLATE_ZH)
+            B.SUMMARIZE -> ai(HermesMode.SUMMARIZE)
+            B.ASK_AI -> ai(HermesMode.ASK)
+            B.EMAIL -> ai(HermesMode.EMAIL)
+            B.TONE -> ai(HermesMode.TONE)              // opens the formal-to-casual slider; nothing is sent until Apply
+            B.SNIPPET -> { snippetFolder = snippetFolderHint; open(ime, conn, Page.SNIPPETS) }
+            B.SIGNATURE -> {
+                val s = HermesSnippets.list(view.context).firstOrNull { it.name.contains("signature", ignoreCase = true) }
+                if (s != null) { openFresh(ime, conn, Page.SNIPPETS); if (popup != null) insertSnippet(view, ime, conn, s, true) }
+                else { snippetFolder = "Signature"; open(ime, conn, Page.SNIPPETS) }
+            }
+            B.VOICE -> { openFresh(ime, conn, Page.VAULT); if (popup != null) voiceNote(view, ime, conn) }
+            B.IDEA -> ThothNewIdeaActivity.start(ime, sel?.let { ThothObsidianIdea.clean(it) }) // selected text goes in; no selection = an empty new note
+            B.SEND_MAC -> { openFresh(ime, conn, Page.HOLD); if (popup != null) sendClipToMac(view, ime, conn) } // selection, else copied text
+            B.BUY -> { val t = sel ?: clip ?: return; toastTask(view, "Saving\u2026") { ep, tk -> HermesMac.capture(ep, tk, t, listOf("buy")) } } // #buy note in Keyboard Inbox
+            B.REMIND -> { openFresh(ime, conn, Page.COPIED); if (popup != null) remindParse(view, ime, conn) }
+            B.PASTE -> { val t = clip ?: run { rowToast(view, "Nothing copied"); return }; conn.commitText(t, 1) }
+            B.PASTE_GO -> {
+                val t = clip ?: run { rowToast(view, "Nothing copied"); return }
+                conn.commitText(t, 1)
+                val a = (ime.currentInputEditorInfo?.imeOptions ?: 0) and android.view.inputmethod.EditorInfo.IME_MASK_ACTION
+                // Go / Search only: never a Send action
+                if (a == android.view.inputmethod.EditorInfo.IME_ACTION_GO || a == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) ime.currentInputConnection?.performEditorAction(a)
+                else rowToast(view, "Pasted (this field has no Go key)")
+            }
+            B.COPY -> { val t = sel ?: run { rowToast(view, "Select the text first"); return }; copyText(view, t) }
+            B.COPY_URL -> { // the address bar: select all of THIS field, copy it
+                val ic = ime.currentInputConnection ?: return
+                ic.performContextMenuAction(android.R.id.selectAll)
+                val t = conn.getSelectedText(0)?.toString()?.takeIf { it.isNotBlank() }
+                if (t == null) rowToast(view, "No address to copy") else copyText(view, t)
+            }
+        }
     }
 }

@@ -84,3 +84,17 @@ Follow-up 12-01 (t_0427d066): still no HeliBoard core file touched. Changed Thot
 
 ## Idea System Phase 4: Obsidian row, templates, pin note (12-01, branch idea-obsidian-row)
 New Thoth files only otherwise: `ThothObsidianEdit.kt` (pure edit logic), `ThothObsidian.kt` (InputConnection glue), `ThothTemplates.kt`, `ThothTemplatesGlue.kt`, `ThothPinNote.kt`, `ThothObsidianActivity.kt`. Touched Thoth-owned files: `HermesController.kt` (Page.OBSIDIAN, template pages, pin flow), `HermesClient.kt` (hidden mode TEMPLATE_BLANKS), `ThothWrite.kt`, `ThothHold.kt` (Templates hold item), `ThothCommand.kt` (T tile), `HermesSettingsActivity.kt`, `ThothIdeas.kt` (two `private` to `internal` for the template store). HeliBoard core: only `AndroidManifest.xml` (one activity, `ThothObsidianActivity`). To remove: delete that manifest block and the Thoth files above.
+
+## App rows (12-02, branch app-rows from idea-obsidian-row)
+New Thoth files: `hermes/AppRowProfiles.kt` (pure: package -> profile, buttons, saved choices, hide rules, height rule), `hermes/AppRowView.kt` (the 38 dp row view + `ThothAppRows` glue), `hermes/AppRowSettings.kt` (Settings > App rows). Tests: `AppRowProfilesTest`.
+HeliBoard core files touched (one line each, all call `ThothAppRows`):
+
+| File | Why |
+|---|---|
+| `res/layout/main_keyboard_frame.xml` | The `AppRowView` (38 dp, GONE by default) between the strip container and the keys. |
+| `latin/utils/ResourceUtils.java` `getKeyboardHeight` | `return ThothAppRows.keyHeight(res, default, scale)`: with a row the keys are capped at (old 100% height - row), so the row adds no net height. |
+| `keyboard/KeyboardSwitcher.kt` | `loadKeyboard`: `ThothAppRows.prepare(...)` first (picks the row from the package before the key height is computed). `updateInsets`: the visible top also moves up by the row height. |
+| `latin/settings/Defaults.kt` | `PREF_KEYBOARD_HEIGHT_SCALE` default 0.94 (was 1.0). HeliBoard's own setting, nothing new stored. |
+| `AndroidManifest.xml` | One activity `ThothAppRowsActivity`. |
+Thoth-owned edits: `HermesController.kt` (`runAppRow`, `reopenObsidianRow`, Obsidian popup now lies over the app row, `bind` calls `prepare`), `HermesSettingsActivity.kt` (button).
+To remove: master switch in Settings > App rows (row gone, keys exactly the slider height). To remove the code: revert these lines; nothing else depends on them.
