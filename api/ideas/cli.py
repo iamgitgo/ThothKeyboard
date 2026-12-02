@@ -32,6 +32,14 @@ Phase 6 (threads: related notes = one big idea; the AI proposes, Amit confirms p
   threads run-all on|off           the switch threads.run_all (default off)
   threads eval [--no-model]        precision of each similarity signal on the labelled mini-set
   threads refresh                  regenerate Idea Threads/ notes + canvas + dashboard from the registry
+Phase 8 (chains, links, strength, thread -> project; the AI proposes, Amit decides):
+  threads chains [--no-model]      build the chain (ordered steps + gaps) of every thread that has none or a stale one
+  threads chain ID [show|build [--force]|reorder S1 S2..|add-step TITLE [--after S] [--notes N,N] [--stage ST]|drop-step S|rename-step S TITLE]
+  threads links [find]             list cross-thread links / `find` asks the local model (types: depends-on shares-resource variation-of same-audience)
+  threads link ID ID [--reason R] [--type T] | unlink ID ID     add / remove a link by hand (unlink keeps the record, never re-proposed)
+  threads strength                 strength guide per thread (formula printed)
+  threads propose-project ID [--dry-run]   DRAFT project page into Idea Threads/_Drafts/ only
+  threads make-project ID --confirmed-by-amit [--open-loop] [--dry-run]   the ONLY writer into the Agent Log (confirmed threads only, idempotent)
 """
 from __future__ import annotations
 
@@ -192,12 +200,22 @@ def main(argv=None, now=None, llm=None, out=print) -> int:
     p = sub.add_parser("manifest")
     p.add_argument("what", choices=("write", "check"))
     p = sub.add_parser("threads")
-    p.add_argument("action", choices=("list", "show", "confirm", "rename", "split", "merge", "reject", "move", "run", "run-all", "pilot", "eval", "refresh"))
+    p.add_argument("action", choices=("list", "show", "confirm", "rename", "split", "merge", "reject", "move", "run", "run-all", "pilot", "eval", "refresh",
+                                      "chain", "chains", "links", "link", "unlink", "strength", "propose-project", "make-project"))
     p.add_argument("args", nargs="*")
     p.add_argument("--no-model", action="store_true")
     p.add_argument("--all", action="store_true")
     p.add_argument("--reselect", action="store_true")
     p.add_argument("--name")
+    p.add_argument("--reason", default="")
+    p.add_argument("--type")
+    p.add_argument("--after")
+    p.add_argument("--notes", default="")
+    p.add_argument("--stage", default="custom")
+    p.add_argument("--force", action="store_true")
+    p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--confirmed-by-amit", action="store_true")
+    p.add_argument("--open-loop", action="store_true")
     a = ap.parse_args(argv)
     now = now or datetime.datetime.now()
     try:
@@ -409,6 +427,8 @@ def threads_cmd(a, now, llm, out) -> int:
         r = TH.run(now, llm, "all" if a.all else "pilot", use_model=not a.no_model)
         out("threads run (%s): scope %d notes, %d pairs compared, %d model calls (%d failed); new %d, kept %d, updated %d; written %s" % (
             "all" if a.all else "pilot", r["scope"], r["pairs"], r["model_calls"], r["failed"], len(r["new"]), len(r["kept"]), len(r["updated"]), r["written"]["canvases"]))
+    elif act in ("chain", "chains", "links", "link", "unlink", "strength", "propose-project", "make-project"):
+        return threads8_cmd(a, now, llm, out)
     elif act == "refresh":   # regenerate the notes/canvas/dashboard from the registry (no model)
         out("refreshed: %s" % TH.write_outputs(S.read(), now))
         V.write_dashboard(S.read(), now)
@@ -416,6 +436,79 @@ def threads_cmd(a, now, llm, out) -> int:
         from . import threads_eval as TE
         for ln in TE.evaluate(llm, use_model=not a.no_model):
             out(ln)
+    return 0
+
+
+def threads8_cmd(a, now, llm, out) -> int:
+    """Phase 8 commands (see api/ideas/chains.py). Nothing here confirms a thread or flips run_all."""
+    from . import chains as CH
+    act, args = a.action, a.args
+    if act == "chains":
+        r = CH.build_all(llm, use_model=not a.no_model, now=now, force=a.force)
+        out("chains: built %s (%d by model, %d by role rules)" % (r["built"], r["model"], r["fallback"]))
+    elif act == "chain":
+        if not args:
+            raise S.IdeaError("usage: ideas-cli threads chain <id> [show|build|reorder|add-step|drop-step|rename-step]")
+        ref, sub, rest = args[0], (args[1] if len(args) > 1 else "show"), args[2:]
+        if sub == "show":
+            for ln in CH.chain_lines(S.read(), ref):
+                out(ln)
+            return 0
+        if sub == "build":
+            r = CH.build_all(llm, use_model=not a.no_model, now=now, ref=ref, force=a.force)
+            out("chain: built %s" % r["built"] if r["built"] else "chain: nothing to build (it is edited by you or up to date; --force to rebuild)")
+        elif sub == "reorder":
+            out("reordered: %s" % CH.reorder(ref, rest, now))
+        elif sub == "add-step":
+            if not rest:
+                raise S.IdeaError("usage: threads chain <id> add-step TITLE [--after S] [--notes N,N] [--stage ST]")
+            out("added step %s" % CH.add_step(ref, " ".join(rest), a.after, [x for x in a.notes.split(",") if x], a.stage, now))
+        elif sub == "drop-step":
+            if len(rest) != 1:
+                raise S.IdeaError("usage: threads chain <id> drop-step <step id>")
+            out("dropped step: %s" % CH.drop_step(ref, rest[0], now))
+        elif sub == "rename-step":
+            if len(rest) < 2:
+                raise S.IdeaError("usage: threads chain <id> rename-step <step id> NEW TITLE")
+            out("renamed step to: %s" % CH.rename_step(ref, rest[0], " ".join(rest[1:]), now))
+        else:
+            raise S.IdeaError("chain action: show|build|reorder|add-step|drop-step|rename-step")
+        for ln in CH.chain_lines(S.read(), ref):
+            out(ln)
+    elif act == "links":
+        if args and args[0] == "find":
+            out("links find: %s" % CH.find_links(llm, use_model=not a.no_model, now=now, force=a.force))
+        for ln in CH.link_lines(S.read()):
+            out(ln)
+    elif act == "link":
+        if len(args) < 2:
+            raise S.IdeaError("usage: ideas-cli threads link <id> <id> [--reason R] [--type T]")
+        out("linked: %s" % CH.set_link(args[0], args[1], a.reason, a.type, 3, now))
+    elif act == "unlink":
+        if len(args) < 2:
+            raise S.IdeaError("usage: ideas-cli threads unlink <id> <id>")
+        out("unlinked: %s" % CH.unlink(args[0], args[1], now))
+    elif act == "strength":
+        reg = S.read()
+        for t in sorted(TH.live_threads(reg), key=lambda t: (-CH.strength(reg, t)["score"], t["id"])):
+            out("%s  %-9s %s  %s" % (t["id"], t["status"], CH.strength_line(reg, t), t["name"]))
+        out("formula: " + CH.STRENGTH_FORMULA)
+    elif act == "propose-project":
+        if not args:
+            raise S.IdeaError("usage: ideas-cli threads propose-project <id> [--dry-run]")
+        r = CH.propose_project(args[0], now, a.dry_run)
+        out("%s: %s" % ("DRY RUN (nothing written)" if a.dry_run else "draft written (machine lane only; the Agent Log is untouched)", r["path"]))
+        out(r["text"])
+    elif act == "make-project":
+        if not args:
+            raise S.IdeaError("usage: ideas-cli threads make-project <id> --confirmed-by-amit [--open-loop] [--dry-run]")
+        r = CH.make_project(args[0], a.confirmed_by_amit, a.open_loop, now, a.dry_run)
+        if r.get("noop"):
+            out("no-op: %s (%s)" % (r["page"], r.get("why")))
+        elif a.dry_run:
+            out("DRY RUN, would create: %s" % r["page"])
+        else:
+            out("project created: %s + _Projects.md row%s" % (r["page"], " + Open Loops line" if r.get("loop_added") else ""))
     return 0
 
 
