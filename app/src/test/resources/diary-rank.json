@@ -1,0 +1,2615 @@
+{
+ "_about": "Shared fixture for the Mauj Diary smart-chip ranking. TS: src/diary/rank.ts. Kotlin: ThothDiaryRank.kt must match `expected` exactly (scores rounded to 4 decimals).",
+ "items": [
+  {
+   "name": "Warm water",
+   "kind": "drink",
+   "slot": "Start",
+   "unit": "glasses"
+  },
+  {
+   "name": "Levothyroxine 100",
+   "kind": "med",
+   "slot": "Start",
+   "aliases": [
+    "thyroid pill",
+    "thyroid"
+   ]
+  },
+  {
+   "name": "Ghee in warm water",
+   "kind": "supp",
+   "slot": "Start"
+  },
+  {
+   "name": "Chyawanprash",
+   "kind": "supp",
+   "slot": "Start"
+  },
+  {
+   "name": "Ginseng (with warm water)",
+   "kind": "supp",
+   "slot": "Start",
+   "aliases": [
+    "ginseng"
+   ]
+  },
+  {
+   "name": "Oatmeal",
+   "kind": "food",
+   "slot": "Breakfast"
+  },
+  {
+   "name": "Dal rice",
+   "kind": "food",
+   "slot": "Day"
+  },
+  {
+   "name": "Takra",
+   "kind": "drink",
+   "slot": "Day"
+  },
+  {
+   "name": "Famotidine 40",
+   "kind": "med",
+   "slot": "Day"
+  },
+  {
+   "name": "Magnesium",
+   "kind": "supp",
+   "slot": "Night"
+  },
+  {
+   "name": "Triphala",
+   "kind": "supp",
+   "slot": "Night"
+  },
+  {
+   "name": "Omeprazole 40",
+   "kind": "med",
+   "slot": "Night"
+  },
+  {
+   "name": "Giloy",
+   "kind": "supp",
+   "slot": "Night"
+  },
+  {
+   "name": "Ashwagandha",
+   "kind": "supp",
+   "slot": "Night"
+  },
+  {
+   "name": "Tea",
+   "kind": "drink",
+   "slot": "Always"
+  },
+  {
+   "name": "Water",
+   "kind": "drink",
+   "slot": "Always"
+  },
+  {
+   "name": "Snack",
+   "kind": "food",
+   "slot": "Always"
+  }
+ ],
+ "cases": [
+  {
+   "name": "cold-start-morning",
+   "note": "No history: seed slot hints only; Start items lead at 07:00.",
+   "history": [],
+   "now": {
+    "day": "2026-12-03",
+    "minute": 420
+   },
+   "expected": [
+    {
+     "name": "Warm water",
+     "score": 0.5,
+     "reason": "start slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Levothyroxine 100",
+     "score": 0.5,
+     "reason": "start slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Ghee in warm water",
+     "score": 0.5,
+     "reason": "start slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Chyawanprash",
+     "score": 0.5,
+     "reason": "start slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Ginseng (with warm water)",
+     "score": 0.5,
+     "reason": "start slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Oatmeal",
+     "score": 0.5,
+     "reason": "breakfast slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Tea",
+     "score": 0.175,
+     "reason": "always available",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Water",
+     "score": 0.175,
+     "reason": "always available",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Snack",
+     "score": 0.175,
+     "reason": "always available",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Dal rice",
+     "score": 0,
+     "reason": "day slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Takra",
+     "score": 0,
+     "reason": "day slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Famotidine 40",
+     "score": 0,
+     "reason": "day slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Magnesium",
+     "score": 0,
+     "reason": "night slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Triphala",
+     "score": 0,
+     "reason": "night slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Omeprazole 40",
+     "score": 0,
+     "reason": "night slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Giloy",
+     "score": 0,
+     "reason": "night slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Ashwagandha",
+     "score": 0,
+     "reason": "night slot",
+     "group": "main",
+     "pinned": false
+    }
+   ]
+  },
+  {
+   "name": "cold-start-day",
+   "note": "No history at 13:00: Day items lead.",
+   "history": [],
+   "now": {
+    "day": "2026-12-03",
+    "minute": 780
+   },
+   "expected": [
+    {
+     "name": "Dal rice",
+     "score": 0.5,
+     "reason": "day slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Takra",
+     "score": 0.5,
+     "reason": "day slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Famotidine 40",
+     "score": 0.5,
+     "reason": "day slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Oatmeal",
+     "score": 0.1875,
+     "reason": "breakfast slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Tea",
+     "score": 0.175,
+     "reason": "always available",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Water",
+     "score": 0.175,
+     "reason": "always available",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Snack",
+     "score": 0.175,
+     "reason": "always available",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Warm water",
+     "score": 0,
+     "reason": "start slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Levothyroxine 100",
+     "score": 0,
+     "reason": "start slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Ghee in warm water",
+     "score": 0,
+     "reason": "start slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Chyawanprash",
+     "score": 0,
+     "reason": "start slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Ginseng (with warm water)",
+     "score": 0,
+     "reason": "start slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Magnesium",
+     "score": 0,
+     "reason": "night slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Triphala",
+     "score": 0,
+     "reason": "night slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Omeprazole 40",
+     "score": 0,
+     "reason": "night slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Giloy",
+     "score": 0,
+     "reason": "night slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Ashwagandha",
+     "score": 0,
+     "reason": "night slot",
+     "group": "main",
+     "pinned": false
+    }
+   ]
+  },
+  {
+   "name": "cold-start-night",
+   "note": "No history at 21:30: Night items lead.",
+   "history": [],
+   "now": {
+    "day": "2026-12-03",
+    "minute": 1290
+   },
+   "expected": [
+    {
+     "name": "Magnesium",
+     "score": 0.5,
+     "reason": "night slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Triphala",
+     "score": 0.5,
+     "reason": "night slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Omeprazole 40",
+     "score": 0.5,
+     "reason": "night slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Giloy",
+     "score": 0.5,
+     "reason": "night slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Ashwagandha",
+     "score": 0.5,
+     "reason": "night slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Tea",
+     "score": 0.175,
+     "reason": "always available",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Water",
+     "score": 0.175,
+     "reason": "always available",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Snack",
+     "score": 0.175,
+     "reason": "always available",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Warm water",
+     "score": 0,
+     "reason": "start slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Levothyroxine 100",
+     "score": 0,
+     "reason": "start slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Ghee in warm water",
+     "score": 0,
+     "reason": "start slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Chyawanprash",
+     "score": 0,
+     "reason": "start slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Ginseng (with warm water)",
+     "score": 0,
+     "reason": "start slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Oatmeal",
+     "score": 0,
+     "reason": "breakfast slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Dal rice",
+     "score": 0,
+     "reason": "day slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Takra",
+     "score": 0,
+     "reason": "day slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Famotidine 40",
+     "score": 0,
+     "reason": "day slot",
+     "group": "main",
+     "pinned": false
+    }
+   ]
+  },
+  {
+   "name": "learned-morning-after-thyroid",
+   "note": "7 routine days; today the thyroid pill was logged 07:05. It drops to Done today; ghee and chyawanprash rise (follow it); warm water (a quantity item) stays.",
+   "history": [
+    {
+     "day": "2026-12-02",
+     "minute": 412,
+     "item": "Warm water",
+     "qty": 3
+    },
+    {
+     "day": "2026-12-02",
+     "minute": 427,
+     "item": "Levothyroxine 100"
+    },
+    {
+     "day": "2026-12-02",
+     "minute": 447,
+     "item": "Ghee in warm water"
+    },
+    {
+     "day": "2026-12-02",
+     "minute": 450,
+     "item": "Chyawanprash"
+    },
+    {
+     "day": "2026-12-02",
+     "minute": 522,
+     "item": "Oatmeal"
+    },
+    {
+     "day": "2026-12-02",
+     "minute": 792,
+     "item": "Dal rice"
+    },
+    {
+     "day": "2026-12-02",
+     "minute": 822,
+     "item": "Takra"
+    },
+    {
+     "day": "2026-12-02",
+     "minute": 1277,
+     "item": "Magnesium"
+    },
+    {
+     "day": "2026-12-02",
+     "minute": 1278,
+     "item": "Triphala"
+    },
+    {
+     "day": "2026-12-01",
+     "minute": 408,
+     "item": "Warm water",
+     "qty": 3
+    },
+    {
+     "day": "2026-12-01",
+     "minute": 423,
+     "item": "Levothyroxine 100"
+    },
+    {
+     "day": "2026-12-01",
+     "minute": 443,
+     "item": "Ghee in warm water"
+    },
+    {
+     "day": "2026-12-01",
+     "minute": 446,
+     "item": "Chyawanprash"
+    },
+    {
+     "day": "2026-12-01",
+     "minute": 518,
+     "item": "Oatmeal"
+    },
+    {
+     "day": "2026-12-01",
+     "minute": 788,
+     "item": "Dal rice"
+    },
+    {
+     "day": "2026-12-01",
+     "minute": 818,
+     "item": "Takra"
+    },
+    {
+     "day": "2026-12-01",
+     "minute": 1273,
+     "item": "Magnesium"
+    },
+    {
+     "day": "2026-12-01",
+     "minute": 1274,
+     "item": "Triphala"
+    },
+    {
+     "day": "2026-11-30",
+     "minute": 415,
+     "item": "Warm water",
+     "qty": 3
+    },
+    {
+     "day": "2026-11-30",
+     "minute": 430,
+     "item": "Levothyroxine 100"
+    },
+    {
+     "day": "2026-11-30",
+     "minute": 450,
+     "item": "Ghee in warm water"
+    },
+    {
+     "day": "2026-11-30",
+     "minute": 453,
+     "item": "Chyawanprash"
+    },
+    {
+     "day": "2026-11-30",
+     "minute": 525,
+     "item": "Oatmeal"
+    },
+    {
+     "day": "2026-11-30",
+     "minute": 795,
+     "item": "Dal rice"
+    },
+    {
+     "day": "2026-11-30",
+     "minute": 825,
+     "item": "Takra"
+    },
+    {
+     "day": "2026-11-30",
+     "minute": 1280,
+     "item": "Magnesium"
+    },
+    {
+     "day": "2026-11-30",
+     "minute": 1281,
+     "item": "Triphala"
+    },
+    {
+     "day": "2026-11-29",
+     "minute": 411,
+     "item": "Warm water",
+     "qty": 3
+    },
+    {
+     "day": "2026-11-29",
+     "minute": 426,
+     "item": "Levothyroxine 100"
+    },
+    {
+     "day": "2026-11-29",
+     "minute": 446,
+     "item": "Ghee in warm water"
+    },
+    {
+     "day": "2026-11-29",
+     "minute": 449,
+     "item": "Chyawanprash"
+    },
+    {
+     "day": "2026-11-29",
+     "minute": 521,
+     "item": "Oatmeal"
+    },
+    {
+     "day": "2026-11-29",
+     "minute": 791,
+     "item": "Dal rice"
+    },
+    {
+     "day": "2026-11-29",
+     "minute": 821,
+     "item": "Takra"
+    },
+    {
+     "day": "2026-11-29",
+     "minute": 1276,
+     "item": "Magnesium"
+    },
+    {
+     "day": "2026-11-29",
+     "minute": 1277,
+     "item": "Triphala"
+    },
+    {
+     "day": "2026-11-28",
+     "minute": 407,
+     "item": "Warm water",
+     "qty": 3
+    },
+    {
+     "day": "2026-11-28",
+     "minute": 422,
+     "item": "Levothyroxine 100"
+    },
+    {
+     "day": "2026-11-28",
+     "minute": 442,
+     "item": "Ghee in warm water"
+    },
+    {
+     "day": "2026-11-28",
+     "minute": 445,
+     "item": "Chyawanprash"
+    },
+    {
+     "day": "2026-11-28",
+     "minute": 517,
+     "item": "Oatmeal"
+    },
+    {
+     "day": "2026-11-28",
+     "minute": 787,
+     "item": "Dal rice"
+    },
+    {
+     "day": "2026-11-28",
+     "minute": 817,
+     "item": "Takra"
+    },
+    {
+     "day": "2026-11-28",
+     "minute": 1272,
+     "item": "Magnesium"
+    },
+    {
+     "day": "2026-11-28",
+     "minute": 1273,
+     "item": "Triphala"
+    },
+    {
+     "day": "2026-11-27",
+     "minute": 414,
+     "item": "Warm water",
+     "qty": 3
+    },
+    {
+     "day": "2026-11-27",
+     "minute": 429,
+     "item": "Levothyroxine 100"
+    },
+    {
+     "day": "2026-11-27",
+     "minute": 449,
+     "item": "Ghee in warm water"
+    },
+    {
+     "day": "2026-11-27",
+     "minute": 452,
+     "item": "Chyawanprash"
+    },
+    {
+     "day": "2026-11-27",
+     "minute": 524,
+     "item": "Oatmeal"
+    },
+    {
+     "day": "2026-11-27",
+     "minute": 794,
+     "item": "Dal rice"
+    },
+    {
+     "day": "2026-11-27",
+     "minute": 824,
+     "item": "Takra"
+    },
+    {
+     "day": "2026-11-27",
+     "minute": 1279,
+     "item": "Magnesium"
+    },
+    {
+     "day": "2026-11-27",
+     "minute": 1280,
+     "item": "Triphala"
+    },
+    {
+     "day": "2026-11-26",
+     "minute": 410,
+     "item": "Warm water",
+     "qty": 3
+    },
+    {
+     "day": "2026-11-26",
+     "minute": 425,
+     "item": "Levothyroxine 100"
+    },
+    {
+     "day": "2026-11-26",
+     "minute": 445,
+     "item": "Ghee in warm water"
+    },
+    {
+     "day": "2026-11-26",
+     "minute": 448,
+     "item": "Chyawanprash"
+    },
+    {
+     "day": "2026-11-26",
+     "minute": 520,
+     "item": "Oatmeal"
+    },
+    {
+     "day": "2026-11-26",
+     "minute": 790,
+     "item": "Dal rice"
+    },
+    {
+     "day": "2026-11-26",
+     "minute": 820,
+     "item": "Takra"
+    },
+    {
+     "day": "2026-11-26",
+     "minute": 1275,
+     "item": "Magnesium"
+    },
+    {
+     "day": "2026-11-26",
+     "minute": 1276,
+     "item": "Triphala"
+    },
+    {
+     "day": "2026-12-03",
+     "minute": 412,
+     "item": "Warm water",
+     "qty": 3
+    },
+    {
+     "day": "2026-12-03",
+     "minute": 425,
+     "item": "Levothyroxine 100"
+    }
+   ],
+   "now": {
+    "day": "2026-12-03",
+    "minute": 440
+   },
+   "expected": [
+    {
+     "name": "Ghee in warm water",
+     "score": 0.9458,
+     "reason": "usually ~7:26, follows Levothyroxine 100",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Chyawanprash",
+     "score": 0.9396,
+     "reason": "usually ~7:29, follows Levothyroxine 100",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Warm water",
+     "score": 0.6906,
+     "reason": "usually ~6:52",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Oatmeal",
+     "score": 0.5396,
+     "reason": "usually ~8:41",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Ginseng (with warm water)",
+     "score": 0.5,
+     "reason": "start slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Dal rice",
+     "score": 0.2083,
+     "reason": "usually ~13:11",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Takra",
+     "score": 0.2083,
+     "reason": "usually ~13:41",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Magnesium",
+     "score": 0.2083,
+     "reason": "usually ~21:16",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Triphala",
+     "score": 0.2083,
+     "reason": "usually ~21:17",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Tea",
+     "score": 0.175,
+     "reason": "always available",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Water",
+     "score": 0.175,
+     "reason": "always available",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Snack",
+     "score": 0.175,
+     "reason": "always available",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Famotidine 40",
+     "score": 0.0417,
+     "reason": "day slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Omeprazole 40",
+     "score": 0,
+     "reason": "night slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Giloy",
+     "score": 0,
+     "reason": "night slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Ashwagandha",
+     "score": 0,
+     "reason": "night slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Levothyroxine 100",
+     "score": 0.7198,
+     "reason": "usually ~7:06",
+     "group": "done",
+     "pinned": false,
+     "doneAt": 425
+    }
+   ]
+  },
+  {
+   "name": "learned-lunch-time",
+   "note": "Median time beats the seed slot: dal rice usually ~13:10.",
+   "history": [
+    {
+     "day": "2026-12-02",
+     "minute": 412,
+     "item": "Warm water",
+     "qty": 3
+    },
+    {
+     "day": "2026-12-02",
+     "minute": 427,
+     "item": "Levothyroxine 100"
+    },
+    {
+     "day": "2026-12-02",
+     "minute": 447,
+     "item": "Ghee in warm water"
+    },
+    {
+     "day": "2026-12-02",
+     "minute": 450,
+     "item": "Chyawanprash"
+    },
+    {
+     "day": "2026-12-02",
+     "minute": 522,
+     "item": "Oatmeal"
+    },
+    {
+     "day": "2026-12-02",
+     "minute": 792,
+     "item": "Dal rice"
+    },
+    {
+     "day": "2026-12-02",
+     "minute": 822,
+     "item": "Takra"
+    },
+    {
+     "day": "2026-12-02",
+     "minute": 1277,
+     "item": "Magnesium"
+    },
+    {
+     "day": "2026-12-02",
+     "minute": 1278,
+     "item": "Triphala"
+    },
+    {
+     "day": "2026-12-01",
+     "minute": 408,
+     "item": "Warm water",
+     "qty": 3
+    },
+    {
+     "day": "2026-12-01",
+     "minute": 423,
+     "item": "Levothyroxine 100"
+    },
+    {
+     "day": "2026-12-01",
+     "minute": 443,
+     "item": "Ghee in warm water"
+    },
+    {
+     "day": "2026-12-01",
+     "minute": 446,
+     "item": "Chyawanprash"
+    },
+    {
+     "day": "2026-12-01",
+     "minute": 518,
+     "item": "Oatmeal"
+    },
+    {
+     "day": "2026-12-01",
+     "minute": 788,
+     "item": "Dal rice"
+    },
+    {
+     "day": "2026-12-01",
+     "minute": 818,
+     "item": "Takra"
+    },
+    {
+     "day": "2026-12-01",
+     "minute": 1273,
+     "item": "Magnesium"
+    },
+    {
+     "day": "2026-12-01",
+     "minute": 1274,
+     "item": "Triphala"
+    },
+    {
+     "day": "2026-11-30",
+     "minute": 415,
+     "item": "Warm water",
+     "qty": 3
+    },
+    {
+     "day": "2026-11-30",
+     "minute": 430,
+     "item": "Levothyroxine 100"
+    },
+    {
+     "day": "2026-11-30",
+     "minute": 450,
+     "item": "Ghee in warm water"
+    },
+    {
+     "day": "2026-11-30",
+     "minute": 453,
+     "item": "Chyawanprash"
+    },
+    {
+     "day": "2026-11-30",
+     "minute": 525,
+     "item": "Oatmeal"
+    },
+    {
+     "day": "2026-11-30",
+     "minute": 795,
+     "item": "Dal rice"
+    },
+    {
+     "day": "2026-11-30",
+     "minute": 825,
+     "item": "Takra"
+    },
+    {
+     "day": "2026-11-30",
+     "minute": 1280,
+     "item": "Magnesium"
+    },
+    {
+     "day": "2026-11-30",
+     "minute": 1281,
+     "item": "Triphala"
+    },
+    {
+     "day": "2026-11-29",
+     "minute": 411,
+     "item": "Warm water",
+     "qty": 3
+    },
+    {
+     "day": "2026-11-29",
+     "minute": 426,
+     "item": "Levothyroxine 100"
+    },
+    {
+     "day": "2026-11-29",
+     "minute": 446,
+     "item": "Ghee in warm water"
+    },
+    {
+     "day": "2026-11-29",
+     "minute": 449,
+     "item": "Chyawanprash"
+    },
+    {
+     "day": "2026-11-29",
+     "minute": 521,
+     "item": "Oatmeal"
+    },
+    {
+     "day": "2026-11-29",
+     "minute": 791,
+     "item": "Dal rice"
+    },
+    {
+     "day": "2026-11-29",
+     "minute": 821,
+     "item": "Takra"
+    },
+    {
+     "day": "2026-11-29",
+     "minute": 1276,
+     "item": "Magnesium"
+    },
+    {
+     "day": "2026-11-29",
+     "minute": 1277,
+     "item": "Triphala"
+    },
+    {
+     "day": "2026-11-28",
+     "minute": 407,
+     "item": "Warm water",
+     "qty": 3
+    },
+    {
+     "day": "2026-11-28",
+     "minute": 422,
+     "item": "Levothyroxine 100"
+    },
+    {
+     "day": "2026-11-28",
+     "minute": 442,
+     "item": "Ghee in warm water"
+    },
+    {
+     "day": "2026-11-28",
+     "minute": 445,
+     "item": "Chyawanprash"
+    },
+    {
+     "day": "2026-11-28",
+     "minute": 517,
+     "item": "Oatmeal"
+    },
+    {
+     "day": "2026-11-28",
+     "minute": 787,
+     "item": "Dal rice"
+    },
+    {
+     "day": "2026-11-28",
+     "minute": 817,
+     "item": "Takra"
+    },
+    {
+     "day": "2026-11-28",
+     "minute": 1272,
+     "item": "Magnesium"
+    },
+    {
+     "day": "2026-11-28",
+     "minute": 1273,
+     "item": "Triphala"
+    },
+    {
+     "day": "2026-11-27",
+     "minute": 414,
+     "item": "Warm water",
+     "qty": 3
+    },
+    {
+     "day": "2026-11-27",
+     "minute": 429,
+     "item": "Levothyroxine 100"
+    },
+    {
+     "day": "2026-11-27",
+     "minute": 449,
+     "item": "Ghee in warm water"
+    },
+    {
+     "day": "2026-11-27",
+     "minute": 452,
+     "item": "Chyawanprash"
+    },
+    {
+     "day": "2026-11-27",
+     "minute": 524,
+     "item": "Oatmeal"
+    },
+    {
+     "day": "2026-11-27",
+     "minute": 794,
+     "item": "Dal rice"
+    },
+    {
+     "day": "2026-11-27",
+     "minute": 824,
+     "item": "Takra"
+    },
+    {
+     "day": "2026-11-27",
+     "minute": 1279,
+     "item": "Magnesium"
+    },
+    {
+     "day": "2026-11-27",
+     "minute": 1280,
+     "item": "Triphala"
+    },
+    {
+     "day": "2026-11-26",
+     "minute": 410,
+     "item": "Warm water",
+     "qty": 3
+    },
+    {
+     "day": "2026-11-26",
+     "minute": 425,
+     "item": "Levothyroxine 100"
+    },
+    {
+     "day": "2026-11-26",
+     "minute": 445,
+     "item": "Ghee in warm water"
+    },
+    {
+     "day": "2026-11-26",
+     "minute": 448,
+     "item": "Chyawanprash"
+    },
+    {
+     "day": "2026-11-26",
+     "minute": 520,
+     "item": "Oatmeal"
+    },
+    {
+     "day": "2026-11-26",
+     "minute": 790,
+     "item": "Dal rice"
+    },
+    {
+     "day": "2026-11-26",
+     "minute": 820,
+     "item": "Takra"
+    },
+    {
+     "day": "2026-11-26",
+     "minute": 1275,
+     "item": "Magnesium"
+    },
+    {
+     "day": "2026-11-26",
+     "minute": 1276,
+     "item": "Triphala"
+    }
+   ],
+   "now": {
+    "day": "2026-12-03",
+    "minute": 780
+   },
+   "expected": [
+    {
+     "name": "Dal rice",
+     "score": 0.7271,
+     "reason": "usually ~13:11",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Takra",
+     "score": 0.6646,
+     "reason": "usually ~13:41",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Famotidine 40",
+     "score": 0.5,
+     "reason": "day slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Warm water",
+     "score": 0.25,
+     "reason": "usually ~6:51",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Levothyroxine 100",
+     "score": 0.25,
+     "reason": "usually ~7:06",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Ghee in warm water",
+     "score": 0.25,
+     "reason": "usually ~7:26",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Chyawanprash",
+     "score": 0.25,
+     "reason": "usually ~7:29",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Oatmeal",
+     "score": 0.25,
+     "reason": "usually ~8:41",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Magnesium",
+     "score": 0.25,
+     "reason": "usually ~21:16",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Triphala",
+     "score": 0.25,
+     "reason": "usually ~21:17",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Tea",
+     "score": 0.175,
+     "reason": "always available",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Water",
+     "score": 0.175,
+     "reason": "always available",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Snack",
+     "score": 0.175,
+     "reason": "always available",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Ginseng (with warm water)",
+     "score": 0,
+     "reason": "start slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Omeprazole 40",
+     "score": 0,
+     "reason": "night slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Giloy",
+     "score": 0,
+     "reason": "night slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Ashwagandha",
+     "score": 0,
+     "reason": "night slot",
+     "group": "main",
+     "pinned": false
+    }
+   ]
+  },
+  {
+   "name": "two-logs-not-enough",
+   "note": "Only 2 logs of Magnesium at 15:00: median ignored (needs >=3), seed Night slot used.",
+   "history": [
+    {
+     "day": "2026-12-02",
+     "minute": 900,
+     "item": "Magnesium"
+    },
+    {
+     "day": "2026-12-01",
+     "minute": 905,
+     "item": "Magnesium"
+    }
+   ],
+   "now": {
+    "day": "2026-12-03",
+    "minute": 1260
+   },
+   "expected": [
+    {
+     "name": "Magnesium",
+     "score": 0.75,
+     "reason": "night slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Triphala",
+     "score": 0.5,
+     "reason": "night slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Omeprazole 40",
+     "score": 0.5,
+     "reason": "night slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Giloy",
+     "score": 0.5,
+     "reason": "night slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Ashwagandha",
+     "score": 0.5,
+     "reason": "night slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Tea",
+     "score": 0.175,
+     "reason": "always available",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Water",
+     "score": 0.175,
+     "reason": "always available",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Snack",
+     "score": 0.175,
+     "reason": "always available",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Warm water",
+     "score": 0,
+     "reason": "start slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Levothyroxine 100",
+     "score": 0,
+     "reason": "start slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Ghee in warm water",
+     "score": 0,
+     "reason": "start slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Chyawanprash",
+     "score": 0,
+     "reason": "start slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Ginseng (with warm water)",
+     "score": 0,
+     "reason": "start slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Oatmeal",
+     "score": 0,
+     "reason": "breakfast slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Dal rice",
+     "score": 0,
+     "reason": "day slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Takra",
+     "score": 0,
+     "reason": "day slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Famotidine 40",
+     "score": 0,
+     "reason": "day slot",
+     "group": "main",
+     "pinned": false
+    }
+   ]
+  },
+  {
+   "name": "old-history-ignored",
+   "note": "Logs older than 21 days do not move the median: Takra 30 days ago at 07:00 is ignored.",
+   "history": [
+    {
+     "day": "2026-11-03",
+     "minute": 420,
+     "item": "Takra"
+    },
+    {
+     "day": "2026-11-02",
+     "minute": 420,
+     "item": "Takra"
+    },
+    {
+     "day": "2026-11-01",
+     "minute": 425,
+     "item": "Takra"
+    },
+    {
+     "day": "2026-10-31",
+     "minute": 420,
+     "item": "Takra"
+    }
+   ],
+   "now": {
+    "day": "2026-12-03",
+    "minute": 420
+   },
+   "expected": [
+    {
+     "name": "Warm water",
+     "score": 0.5,
+     "reason": "start slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Levothyroxine 100",
+     "score": 0.5,
+     "reason": "start slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Ghee in warm water",
+     "score": 0.5,
+     "reason": "start slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Chyawanprash",
+     "score": 0.5,
+     "reason": "start slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Ginseng (with warm water)",
+     "score": 0.5,
+     "reason": "start slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Oatmeal",
+     "score": 0.5,
+     "reason": "breakfast slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Tea",
+     "score": 0.175,
+     "reason": "always available",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Water",
+     "score": 0.175,
+     "reason": "always available",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Snack",
+     "score": 0.175,
+     "reason": "always available",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Dal rice",
+     "score": 0,
+     "reason": "day slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Takra",
+     "score": 0,
+     "reason": "day slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Famotidine 40",
+     "score": 0,
+     "reason": "day slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Magnesium",
+     "score": 0,
+     "reason": "night slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Triphala",
+     "score": 0,
+     "reason": "night slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Omeprazole 40",
+     "score": 0,
+     "reason": "night slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Giloy",
+     "score": 0,
+     "reason": "night slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Ashwagandha",
+     "score": 0,
+     "reason": "night slot",
+     "group": "main",
+     "pinned": false
+    }
+   ]
+  },
+  {
+   "name": "midnight-wrap",
+   "note": "Circular distance: Ashwagandha logged ~23:50 and ~00:10 on different days; now 23:58.",
+   "history": [
+    {
+     "day": "2026-12-02",
+     "minute": 1430,
+     "item": "Ashwagandha"
+    },
+    {
+     "day": "2026-12-01",
+     "minute": 1435,
+     "item": "Ashwagandha"
+    },
+    {
+     "day": "2026-11-30",
+     "minute": 10,
+     "item": "Ashwagandha"
+    },
+    {
+     "day": "2026-11-29",
+     "minute": 5,
+     "item": "Ashwagandha"
+    }
+   ],
+   "now": {
+    "day": "2026-12-03",
+    "minute": 1438
+   },
+   "expected": [
+    {
+     "name": "Ashwagandha",
+     "score": 0.7458,
+     "reason": "usually ~0:00",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Magnesium",
+     "score": 0.5,
+     "reason": "night slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Triphala",
+     "score": 0.5,
+     "reason": "night slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Omeprazole 40",
+     "score": 0.5,
+     "reason": "night slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Giloy",
+     "score": 0.5,
+     "reason": "night slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Tea",
+     "score": 0.175,
+     "reason": "always available",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Water",
+     "score": 0.175,
+     "reason": "always available",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Snack",
+     "score": 0.175,
+     "reason": "always available",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Warm water",
+     "score": 0,
+     "reason": "start slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Levothyroxine 100",
+     "score": 0,
+     "reason": "start slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Ghee in warm water",
+     "score": 0,
+     "reason": "start slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Chyawanprash",
+     "score": 0,
+     "reason": "start slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Ginseng (with warm water)",
+     "score": 0,
+     "reason": "start slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Oatmeal",
+     "score": 0,
+     "reason": "breakfast slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Dal rice",
+     "score": 0,
+     "reason": "day slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Takra",
+     "score": 0,
+     "reason": "day slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Famotidine 40",
+     "score": 0,
+     "reason": "day slot",
+     "group": "main",
+     "pinned": false
+    }
+   ]
+  },
+  {
+   "name": "twice-a-day-stays",
+   "note": "Takra is normally logged twice a day (median count 2), so it stays in the main list after one tick.",
+   "history": [
+    {
+     "day": "2026-12-02",
+     "minute": 720,
+     "item": "Takra"
+    },
+    {
+     "day": "2026-12-02",
+     "minute": 960,
+     "item": "Takra"
+    },
+    {
+     "day": "2026-12-01",
+     "minute": 730,
+     "item": "Takra"
+    },
+    {
+     "day": "2026-12-01",
+     "minute": 965,
+     "item": "Takra"
+    },
+    {
+     "day": "2026-11-30",
+     "minute": 720,
+     "item": "Takra"
+    },
+    {
+     "day": "2026-11-30",
+     "minute": 960,
+     "item": "Takra"
+    },
+    {
+     "day": "2026-12-03",
+     "minute": 720,
+     "item": "Takra"
+    }
+   ],
+   "now": {
+    "day": "2026-12-03",
+    "minute": 840
+   },
+   "expected": [
+    {
+     "name": "Takra",
+     "score": 0.5208,
+     "reason": "usually ~12:10",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Dal rice",
+     "score": 0.5,
+     "reason": "day slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Famotidine 40",
+     "score": 0.5,
+     "reason": "day slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Tea",
+     "score": 0.175,
+     "reason": "always available",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Water",
+     "score": 0.175,
+     "reason": "always available",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Snack",
+     "score": 0.175,
+     "reason": "always available",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Oatmeal",
+     "score": 0.0625,
+     "reason": "breakfast slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Warm water",
+     "score": 0,
+     "reason": "start slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Levothyroxine 100",
+     "score": 0,
+     "reason": "start slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Ghee in warm water",
+     "score": 0,
+     "reason": "start slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Chyawanprash",
+     "score": 0,
+     "reason": "start slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Ginseng (with warm water)",
+     "score": 0,
+     "reason": "start slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Magnesium",
+     "score": 0,
+     "reason": "night slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Triphala",
+     "score": 0,
+     "reason": "night slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Omeprazole 40",
+     "score": 0,
+     "reason": "night slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Giloy",
+     "score": 0,
+     "reason": "night slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Ashwagandha",
+     "score": 0,
+     "reason": "night slot",
+     "group": "main",
+     "pinned": false
+    }
+   ]
+  },
+  {
+   "name": "override-pin-hide-always",
+   "note": "Owner overrides win: pinned Giloy on top, Hidden Tea removed, Always-show Oatmeal stays in the main list even though done today.",
+   "history": [
+    {
+     "day": "2026-12-02",
+     "minute": 412,
+     "item": "Warm water",
+     "qty": 3
+    },
+    {
+     "day": "2026-12-02",
+     "minute": 427,
+     "item": "Levothyroxine 100"
+    },
+    {
+     "day": "2026-12-02",
+     "minute": 447,
+     "item": "Ghee in warm water"
+    },
+    {
+     "day": "2026-12-02",
+     "minute": 450,
+     "item": "Chyawanprash"
+    },
+    {
+     "day": "2026-12-02",
+     "minute": 522,
+     "item": "Oatmeal"
+    },
+    {
+     "day": "2026-12-02",
+     "minute": 792,
+     "item": "Dal rice"
+    },
+    {
+     "day": "2026-12-02",
+     "minute": 822,
+     "item": "Takra"
+    },
+    {
+     "day": "2026-12-02",
+     "minute": 1277,
+     "item": "Magnesium"
+    },
+    {
+     "day": "2026-12-02",
+     "minute": 1278,
+     "item": "Triphala"
+    },
+    {
+     "day": "2026-12-01",
+     "minute": 408,
+     "item": "Warm water",
+     "qty": 3
+    },
+    {
+     "day": "2026-12-01",
+     "minute": 423,
+     "item": "Levothyroxine 100"
+    },
+    {
+     "day": "2026-12-01",
+     "minute": 443,
+     "item": "Ghee in warm water"
+    },
+    {
+     "day": "2026-12-01",
+     "minute": 446,
+     "item": "Chyawanprash"
+    },
+    {
+     "day": "2026-12-01",
+     "minute": 518,
+     "item": "Oatmeal"
+    },
+    {
+     "day": "2026-12-01",
+     "minute": 788,
+     "item": "Dal rice"
+    },
+    {
+     "day": "2026-12-01",
+     "minute": 818,
+     "item": "Takra"
+    },
+    {
+     "day": "2026-12-01",
+     "minute": 1273,
+     "item": "Magnesium"
+    },
+    {
+     "day": "2026-12-01",
+     "minute": 1274,
+     "item": "Triphala"
+    },
+    {
+     "day": "2026-11-30",
+     "minute": 415,
+     "item": "Warm water",
+     "qty": 3
+    },
+    {
+     "day": "2026-11-30",
+     "minute": 430,
+     "item": "Levothyroxine 100"
+    },
+    {
+     "day": "2026-11-30",
+     "minute": 450,
+     "item": "Ghee in warm water"
+    },
+    {
+     "day": "2026-11-30",
+     "minute": 453,
+     "item": "Chyawanprash"
+    },
+    {
+     "day": "2026-11-30",
+     "minute": 525,
+     "item": "Oatmeal"
+    },
+    {
+     "day": "2026-11-30",
+     "minute": 795,
+     "item": "Dal rice"
+    },
+    {
+     "day": "2026-11-30",
+     "minute": 825,
+     "item": "Takra"
+    },
+    {
+     "day": "2026-11-30",
+     "minute": 1280,
+     "item": "Magnesium"
+    },
+    {
+     "day": "2026-11-30",
+     "minute": 1281,
+     "item": "Triphala"
+    },
+    {
+     "day": "2026-11-29",
+     "minute": 411,
+     "item": "Warm water",
+     "qty": 3
+    },
+    {
+     "day": "2026-11-29",
+     "minute": 426,
+     "item": "Levothyroxine 100"
+    },
+    {
+     "day": "2026-11-29",
+     "minute": 446,
+     "item": "Ghee in warm water"
+    },
+    {
+     "day": "2026-11-29",
+     "minute": 449,
+     "item": "Chyawanprash"
+    },
+    {
+     "day": "2026-11-29",
+     "minute": 521,
+     "item": "Oatmeal"
+    },
+    {
+     "day": "2026-11-29",
+     "minute": 791,
+     "item": "Dal rice"
+    },
+    {
+     "day": "2026-11-29",
+     "minute": 821,
+     "item": "Takra"
+    },
+    {
+     "day": "2026-11-29",
+     "minute": 1276,
+     "item": "Magnesium"
+    },
+    {
+     "day": "2026-11-29",
+     "minute": 1277,
+     "item": "Triphala"
+    },
+    {
+     "day": "2026-11-28",
+     "minute": 407,
+     "item": "Warm water",
+     "qty": 3
+    },
+    {
+     "day": "2026-11-28",
+     "minute": 422,
+     "item": "Levothyroxine 100"
+    },
+    {
+     "day": "2026-11-28",
+     "minute": 442,
+     "item": "Ghee in warm water"
+    },
+    {
+     "day": "2026-11-28",
+     "minute": 445,
+     "item": "Chyawanprash"
+    },
+    {
+     "day": "2026-11-28",
+     "minute": 517,
+     "item": "Oatmeal"
+    },
+    {
+     "day": "2026-11-28",
+     "minute": 787,
+     "item": "Dal rice"
+    },
+    {
+     "day": "2026-11-28",
+     "minute": 817,
+     "item": "Takra"
+    },
+    {
+     "day": "2026-11-28",
+     "minute": 1272,
+     "item": "Magnesium"
+    },
+    {
+     "day": "2026-11-28",
+     "minute": 1273,
+     "item": "Triphala"
+    },
+    {
+     "day": "2026-11-27",
+     "minute": 414,
+     "item": "Warm water",
+     "qty": 3
+    },
+    {
+     "day": "2026-11-27",
+     "minute": 429,
+     "item": "Levothyroxine 100"
+    },
+    {
+     "day": "2026-11-27",
+     "minute": 449,
+     "item": "Ghee in warm water"
+    },
+    {
+     "day": "2026-11-27",
+     "minute": 452,
+     "item": "Chyawanprash"
+    },
+    {
+     "day": "2026-11-27",
+     "minute": 524,
+     "item": "Oatmeal"
+    },
+    {
+     "day": "2026-11-27",
+     "minute": 794,
+     "item": "Dal rice"
+    },
+    {
+     "day": "2026-11-27",
+     "minute": 824,
+     "item": "Takra"
+    },
+    {
+     "day": "2026-11-27",
+     "minute": 1279,
+     "item": "Magnesium"
+    },
+    {
+     "day": "2026-11-27",
+     "minute": 1280,
+     "item": "Triphala"
+    },
+    {
+     "day": "2026-11-26",
+     "minute": 410,
+     "item": "Warm water",
+     "qty": 3
+    },
+    {
+     "day": "2026-11-26",
+     "minute": 425,
+     "item": "Levothyroxine 100"
+    },
+    {
+     "day": "2026-11-26",
+     "minute": 445,
+     "item": "Ghee in warm water"
+    },
+    {
+     "day": "2026-11-26",
+     "minute": 448,
+     "item": "Chyawanprash"
+    },
+    {
+     "day": "2026-11-26",
+     "minute": 520,
+     "item": "Oatmeal"
+    },
+    {
+     "day": "2026-11-26",
+     "minute": 790,
+     "item": "Dal rice"
+    },
+    {
+     "day": "2026-11-26",
+     "minute": 820,
+     "item": "Takra"
+    },
+    {
+     "day": "2026-11-26",
+     "minute": 1275,
+     "item": "Magnesium"
+    },
+    {
+     "day": "2026-11-26",
+     "minute": 1276,
+     "item": "Triphala"
+    },
+    {
+     "day": "2026-12-03",
+     "minute": 520,
+     "item": "Oatmeal"
+    }
+   ],
+   "now": {
+    "day": "2026-12-03",
+    "minute": 540
+   },
+   "overrides": {
+    "pin": [
+     "Giloy"
+    ],
+    "hide": [
+     "Tea"
+    ],
+    "always": [
+     "Oatmeal"
+    ]
+   },
+   "expected": [
+    {
+     "name": "Giloy",
+     "score": 0,
+     "reason": "night slot",
+     "group": "main",
+     "pinned": true
+    },
+    {
+     "name": "Oatmeal",
+     "score": 0.7094,
+     "reason": "usually ~8:41",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Chyawanprash",
+     "score": 0.5188,
+     "reason": "usually ~7:29",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Ghee in warm water",
+     "score": 0.5125,
+     "reason": "usually ~7:26",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Ginseng (with warm water)",
+     "score": 0.5,
+     "reason": "start slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Levothyroxine 100",
+     "score": 0.4708,
+     "reason": "usually ~7:06",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Warm water",
+     "score": 0.4396,
+     "reason": "usually ~6:51",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Famotidine 40",
+     "score": 0.25,
+     "reason": "day slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Dal rice",
+     "score": 0.2083,
+     "reason": "usually ~13:11",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Takra",
+     "score": 0.2083,
+     "reason": "usually ~13:41",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Magnesium",
+     "score": 0.2083,
+     "reason": "usually ~21:16",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Triphala",
+     "score": 0.2083,
+     "reason": "usually ~21:17",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Water",
+     "score": 0.175,
+     "reason": "always available",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Snack",
+     "score": 0.175,
+     "reason": "always available",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Omeprazole 40",
+     "score": 0,
+     "reason": "night slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Ashwagandha",
+     "score": 0,
+     "reason": "night slot",
+     "group": "main",
+     "pinned": false
+    }
+   ]
+  },
+  {
+   "name": "future-logs-ignored",
+   "note": "A log later today than now is ignored.",
+   "history": [
+    {
+     "day": "2026-12-03",
+     "minute": 1320,
+     "item": "Omeprazole 40"
+    }
+   ],
+   "now": {
+    "day": "2026-12-03",
+    "minute": 420
+   },
+   "expected": [
+    {
+     "name": "Warm water",
+     "score": 0.5,
+     "reason": "start slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Levothyroxine 100",
+     "score": 0.5,
+     "reason": "start slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Ghee in warm water",
+     "score": 0.5,
+     "reason": "start slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Chyawanprash",
+     "score": 0.5,
+     "reason": "start slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Ginseng (with warm water)",
+     "score": 0.5,
+     "reason": "start slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Oatmeal",
+     "score": 0.5,
+     "reason": "breakfast slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Tea",
+     "score": 0.175,
+     "reason": "always available",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Water",
+     "score": 0.175,
+     "reason": "always available",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Snack",
+     "score": 0.175,
+     "reason": "always available",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Dal rice",
+     "score": 0,
+     "reason": "day slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Takra",
+     "score": 0,
+     "reason": "day slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Famotidine 40",
+     "score": 0,
+     "reason": "day slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Magnesium",
+     "score": 0,
+     "reason": "night slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Triphala",
+     "score": 0,
+     "reason": "night slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Omeprazole 40",
+     "score": 0,
+     "reason": "night slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Giloy",
+     "score": 0,
+     "reason": "night slot",
+     "group": "main",
+     "pinned": false
+    },
+    {
+     "name": "Ashwagandha",
+     "score": 0,
+     "reason": "night slot",
+     "group": "main",
+     "pinned": false
+    }
+   ]
+  }
+ ]
+}

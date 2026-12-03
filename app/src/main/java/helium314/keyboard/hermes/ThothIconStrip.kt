@@ -66,6 +66,7 @@ class ThothIconStrip(context: Context, attrs: android.util.AttributeSet?) : Line
         // Idea capture v2: permanent Idea icon. TAP = new idea note in Obsidian (unchanged). Idea Bar Phase 3: HOLD = small menu
         // (Idea Bar first, then "Save field text as idea" = what the old long press did) through the hold-menu framework.
         ThothHoldMenu.attachStrip(views["idea"]!!) { HoldKey.IDEA }
+        ThothHoldMenu.attachStrip(views["diary"]!!) { HoldKey.DIARY } // Diary D3: hold = Took my meds / Same as last meal / Feeling / Open Diary
         // hold-menus (11-29): AI, the Clipboard slot and Snippets open a small menu on a hold; a tap is unchanged
         ThothHoldMenu.attachStrip(views["ai"]!!) { HoldKey.AI }
         ThothHoldMenu.attachStrip(views["slot"]!!) { when (slot) { ThothLayout.StripSlot.CLIPBOARD -> HoldKey.CLIPBOARD; ThothLayout.StripSlot.IDEA -> HoldKey.IDEA; else -> null } }
@@ -101,6 +102,7 @@ class ThothIconStrip(context: Context, attrs: android.util.AttributeSet?) : Line
         "send" -> helium314.keyboard.latin.R.drawable.thoth_ic_send
         "menu" -> helium314.keyboard.latin.R.drawable.thoth_ic_more
         "idea" -> helium314.keyboard.latin.R.drawable.thoth_ic_idea
+        "diary" -> helium314.keyboard.latin.R.drawable.thoth_ic_diary
         else -> helium314.keyboard.latin.R.drawable.ic_hermes_ai
     }
 
@@ -124,7 +126,7 @@ class ThothIconStrip(context: Context, attrs: android.util.AttributeSet?) : Line
             orientation = HORIZONTAL
             gravity = Gravity.CENTER
             background = pillBg
-            setPadding(dp(10), 0, dp(12), 0)
+            setPadding(dp(8), 0, dp(8), 0)
             addView(ImageView(context).apply {
                 setImageResource(iconRes(item.id)); setColorFilter(onAccent)
                 layoutParams = LayoutParams(dp(16), dp(16)).apply { marginEnd = dp(5) }
@@ -200,7 +202,7 @@ class ThothIconStrip(context: Context, attrs: android.util.AttributeSet?) : Line
     }
 
     private companion object {
-        val HOLD_IDS = setOf("ai", "slot", "snippets", "tools", "idea")
+        val HOLD_IDS = setOf("ai", "slot", "snippets", "tools", "idea", "diary")
         const val OFFLINE_GREY = 0xFF5F6368.toInt()
         const val OFFLINE_TEXT = 0xFFE8EAED.toInt()
     }

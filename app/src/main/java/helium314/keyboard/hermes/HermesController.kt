@@ -132,6 +132,7 @@ object HermesController {
     private fun blockedMsg(ime: LatinIME) = blockReason(ime) ?: HermesErrors.BLOCKED
 
     fun dismiss() {
+        ThothDiaryUi.close() // Diary D3: its chip rows never outlive another row, a field change or a close
         main.removeCallbacksAndMessages(null)
         if (ThothVoiceNote.isActive) ThothVoiceNote.cancel() // closing the row ends a voice note: nothing records unseen
         call?.cancel(); call = null; busy = false; busyShown = false; redraw = null
@@ -149,6 +150,14 @@ object HermesController {
         // Idea capture v2: the permanent Idea icon. Tap = empty note; long press = the field text goes into the note. Works while locked (the phone asks to unlock, then Obsidian opens).
         if (code == KeyCode.HERMES_IDEA) { dismiss(); openIdea(ime, connection); return }
         if (code == KeyCode.HERMES_IDEA_FIELD) { dismiss(); saveFieldIdea(ime, connection); return }
+        // Diary D3: the strip's Diary icon. Tap = chip rows (again = close). Gates (lock, password/banking field, switch) are checked inside.
+        if (code == KeyCode.HERMES_DIARY) {
+            val wasOpen = ThothDiaryUi.isOpen
+            dismiss(); if (wasOpen) return // a second tap on the icon closes the rows
+            lastIme = WeakReference(ime); lastConn = WeakReference(connection)
+            anchor?.get()?.let { v -> ThothDiaryUi.toggle(ime, connection, v)?.let { msg -> holdToast(msg) } }
+            return
+        }
         val start = when (code) {
             KeyCode.HERMES_TOOLS -> Page.TOOLS
             KeyCode.HERMES_SNIPPETS -> Page.SNIPPETS
@@ -186,6 +195,7 @@ object HermesController {
 
     /** Opens the row at [start]; tapping the same icon again closes it, another icon switches. */
     private fun open(ime: LatinIME, connection: RichInputConnection, start: Page, autoMode: Boolean = true) {
+        ThothDiaryUi.close()
         if (popup != null) { val same = home == start && start != Page.SYMBOLS; dismiss(); if (same && autoMode) return }
         val view = anchor?.get() ?: return
         lastIme = WeakReference(ime); lastConn = WeakReference(connection)
@@ -283,8 +293,22 @@ object HermesController {
             ThothHold.NUMBER_ROW -> holdToast(ThothNumberRow.toast(ThothNumberRowGlue.toggle(view.context, backToLetters = true)))
             ThothHold.IDEA_BAR -> return openIdeaBar(ime, conn)
             ThothHold.IDEA_FIELD -> { dismiss(); saveFieldIdea(ime, conn) } // the old bulb long press
+            // Diary D3 hold menu: Took my meds (confirm tap first) / Same as last meal / Feeling / Open Diary
+            ThothHold.DIARY_MEDS, ThothHold.DIARY_SAME, ThothHold.DIARY_FEELING, ThothHold.DIARY_OPEN -> { dismiss(); return ThothDiaryUi.holdSelect(ime, conn, view, id) }
         }
         return null
+    }
+
+    /** Diary D3 "Type it": the selection, else what is typed in the field (<= 400 chars), one line. Null in blocked fields or on a locked phone. */
+    fun diaryFieldText(): String? {
+        val ime = lastIme?.get() ?: return null; val conn = lastConn?.get() ?: return null
+        if (isBlocked(ime) || ThothLockGuard.locked(ime)) return null
+        return try {
+            conn.finishComposingText()
+            val sel = conn.getSelectedText(0)?.toString()
+            val raw = if (!sel.isNullOrEmpty()) sel else (conn.getTextBeforeCursor(400, 0)?.toString() ?: "") + (conn.getTextAfterCursor(400, 0)?.toString() ?: "")
+            ThothDiaryLogic.cleanField(raw, 400)
+        } catch (_: Exception) { null }
     }
 
     // ================================================================================================================

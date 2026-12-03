@@ -24,6 +24,7 @@ class ThothPrivacyActivity : Activity() {
     private lateinit var rowsBox: LinearLayout
     private lateinit var maskBox: LinearLayout
     private lateinit var blockBox: LinearLayout
+    private lateinit var diaryBox: LinearLayout
     private lateinit var kill: Switch
     private var updating = false
 
@@ -55,6 +56,9 @@ class ThothPrivacyActivity : Activity() {
         col.addView(header("AI off in banking and payment apps"))
         blockBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         col.addView(blockBox)
+        col.addView(header("Diary (food, medicine, mood)"))
+        diaryBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(diaryBox)
         setContentView(ScrollView(this).apply {
             addView(col, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         })
@@ -78,6 +82,37 @@ class ThothPrivacyActivity : Activity() {
         if (unsealed > 0) rowsBox.addView(TextView(this).apply { text = ThothIdea.unsealedPrivacyLine(unsealed); textSize = 16f; setPadding(0, 12, 0, 12); tag = "privacy_unsealed" })
         refreshMask()
         refreshBlock()
+        refreshDiary()
+    }
+
+    // ---------------- Diary D3 ----------------
+    private fun refreshDiary() {
+        diaryBox.removeAllViews()
+        if (ThothPrivacy.settings() == null) return
+        diaryBox.addView(TextView(this).apply {
+            text = "The strip's Diary icon logs what you tap or say (exact time) into your Mac's diary. Entries wait in a sealed queue on this phone " +
+                "until the Mac is reachable. It never opens on a locked phone, in password fields or in banking apps. Offline mode keeps logging " +
+                "on the phone and holds the sync; voice needs the network."
+            setPadding(0, 0, 0, dp(8))
+        })
+        diaryBox.addView(sw("Diary on", ThothDiary.switchOn()) { ThothDiary.setSwitch(it) })
+        val c = try { ThothDiary.counts(this) } catch (_: Exception) { null }
+        val line = c?.let { ThothDiaryQueue.pendingLine(it) } // counts only, never any entry text
+        diaryBox.addView(TextView(this).apply { text = line ?: "Nothing waiting to sync"; textSize = 15f; setPadding(0, dp(8), 0, 0) })
+        c?.let { ThothDiaryQueue.unsealedWarning(it) }?.let { w -> diaryBox.addView(TextView(this).apply { text = w; textSize = 15f; setPadding(0, dp(4), 0, 0) }) }
+        if ((c?.stuck ?: 0) > 0) diaryBox.addView(Button(this).apply {
+            text = "Retry entries that need attention"; isAllCaps = false
+            setOnClickListener { ThothDiary.queue(this@ThothPrivacyActivity).retryStuck(); ThothDiary.syncSoon(this@ThothPrivacyActivity); refreshDiary() }
+        })
+        diaryBox.addView(Button(this).apply {
+            text = "Reset chip learning"; isAllCaps = false
+            setOnClickListener {
+                AlertDialog.Builder(this@ThothPrivacyActivity).setTitle("Reset chip learning?")
+                    .setMessage("Pins, hidden chips and \"always show\" are cleared, and the ranking forgets everything logged before today. Your diary entries on the Mac are not touched.")
+                    .setPositiveButton("Reset") { _, _ -> ThothDiary.resetLearning(this@ThothPrivacyActivity); refreshDiary() }
+                    .setNegativeButton("Cancel", null).show()
+            }
+        })
     }
 
     // ---------------- masking ----------------

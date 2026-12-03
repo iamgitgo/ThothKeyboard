@@ -14,7 +14,8 @@ enum class HoldKey(val id: String, val title: String, val help: String) {
     CLIPBOARD("clipboard", "Clipboard key (top strip slot)", "Hold: Send to Mac (clipboard or selected text). Only when the slot is set to Clipboard."),
     SNIPPETS("snippets", "Snippets key", "Hold: Snippet folders, Save as snippet, Shortcuts list, Templates."),
     NUMBER_ROW("numrow", "?123 key (number row)", "Hold ?123 without sliding: Number row ON or OFF, release over it to switch. Tap still opens the symbols page; press, slide to a symbol and release still types it."),
-    IDEA("idea", "Idea bulb (top strip)", "Hold: Idea Bar (lists, park, promote), Save field text as idea. Tap still opens a new idea note in Obsidian, exactly as before. The Idea Bar never opens while the phone is locked.");
+    IDEA("idea", "Idea bulb (top strip)", "Hold: Idea Bar (lists, park, promote), Save field text as idea. Tap still opens a new idea note in Obsidian, exactly as before. The Idea Bar never opens while the phone is locked."),
+    DIARY("diary", "Diary icon (top strip)", "Hold: Took my meds (this slot's meds, after a confirm tap), Same as last meal, Feeling, Open Diary (Mauj). Tap opens the chip row. Nothing opens while the phone is locked.");
 }
 
 /** One entry of a hold menu. [network] items are greyed while the privacy kill switch is on. */
@@ -45,6 +46,10 @@ object ThothHold {
     const val NUMBER_ROW = "number_row"
     const val IDEA_BAR = "idea_bar"
     const val IDEA_FIELD = "idea_field"
+    const val DIARY_MEDS = "diary_meds"
+    const val DIARY_SAME = "diary_same"
+    const val DIARY_FEELING = "diary_feeling"
+    const val DIARY_OPEN = "diary_open"
 
     /** Static items per key (labels without state). Order = top-to-bottom as the user reads it. */
     fun items(key: HoldKey): List<HoldItem> = when (key) {
@@ -62,6 +67,8 @@ object ThothHold {
         HoldKey.NUMBER_ROW -> listOf(HoldItem(NUMBER_ROW, "Number row"))
         // Idea Bar is the FIRST item (Amit 11-30); a tap on the bulb stays "new idea note in Obsidian". The old bulb long press (field text as idea) is the second item.
         HoldKey.IDEA -> listOf(HoldItem(IDEA_BAR, "Idea Bar", network = true), HoldItem(IDEA_FIELD, "Save field text as idea"))
+        // Diary D3 (spec 1A): logging is local (sealed queue), so none of these is a network item; Open Diary only starts the browser.
+        HoldKey.DIARY -> listOf(HoldItem(DIARY_MEDS, "Took my meds"), HoldItem(DIARY_SAME, "Same as last meal"), HoldItem(DIARY_FEELING, "Feeling"), HoldItem(DIARY_OPEN, "Open Diary (Mauj)"))
     }
 
     /** The bulb's menu while the phone is locked: the Idea Bar is not offered at all (capture stays). Other keys keep their menus. */

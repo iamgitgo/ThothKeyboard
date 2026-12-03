@@ -35,6 +35,7 @@ object ThothPrivacy {
         OCR("Photo to text", "ocr"),                    // Thoth F: the picked image goes to YOUR Mac (Apple Vision) and is not kept
         IDEAS("Ideas", "ideas"),                        // Idea System: POST /v1/idea (write-only, text only) + queued voice to /v1/stt, both to YOUR Mac
         IDEA_BAR("Idea Bar", "idea_bar"),               // Idea System Phase 3: list / park / promote / review / assist routes, all to YOUR Mac (counts only here)
+        DIARY("Diary", "diary"),                        // Diary D3: POST /v1/diary + GET /v1/diary/history, both to YOUR Mac (counts only here; voice uses its own rows)
         RATES("Currency rates", "rates"), // Tools > Calc: not in the original list, but it is a network path so it is covered too
     }
 

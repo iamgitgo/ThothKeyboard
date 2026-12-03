@@ -43,6 +43,7 @@ object ThothLayout {
         StripItem("slot", KeyCode.HERMES_SLOT, StripSlot.DEFAULT.description),
         StripItem("snippets", KeyCode.HERMES_SNIPPETS, "Snippets"),
         StripItem("send", KeyCode.HERMES_SEND, "Send"),
+        StripItem("diary", KeyCode.HERMES_DIARY, "Diary"),       // Diary D3: tap = chip rows, hold = small menu
         StripItem("idea", KeyCode.HERMES_IDEA, "New idea"),
         StripItem("ai", KeyCode.HERMES_AI, "AI", label = "AI"),
         StripItem("menu", KeyCode.HERMES_MENU, "More"),
@@ -53,7 +54,7 @@ object ThothLayout {
     /** Smallest comfortable touch width of one icon (dp). */
     const val MIN_ICON_DP = 40.0
     /** Width the AI pill needs for sparkle + "AI" + padding (dp). */
-    const val AI_PILL_DP = 64.0
+    const val AI_PILL_DP = 58.0 // was 64 before the Diary icon: the pill's side padding went 10/12 -> 8/8 dp so all nine icons (and Send) still fit the S26's 384 dp strip
 
     fun weight(item: StripItem) = if (item.label != null) AI_WEIGHT else 1f
 

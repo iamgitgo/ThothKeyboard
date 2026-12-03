@@ -183,6 +183,11 @@ SPDX-License-Identifier: Apache-2.0 AND GPL-3.0-only
             </intent-filter>
         </activity-alias>
 
+        <!-- Diary D3: retries queued diary entries when the network is back -->
+        <service android:name="helium314.keyboard.hermes.ThothDiarySyncService"
+                android:permission="android.permission.BIND_JOB_SERVICE"
+                android:exported="false" />
+
         <!-- Idea System: retries queued ideas when the network is back (JobScheduler, exponential back-off) -->
         <service android:name="helium314.keyboard.hermes.ThothIdeaSyncService"
                 android:permission="android.permission.BIND_JOB_SERVICE"

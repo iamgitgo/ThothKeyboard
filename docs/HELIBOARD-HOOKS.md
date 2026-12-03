@@ -99,3 +99,16 @@ HeliBoard core files touched (one line each, all call `ThothAppRows`):
 Thoth-owned edits: `HermesController.kt` (`runAppRow`, `reopenObsidianRow`, Obsidian popup now lies over the app row, `bind` calls `prepare`), `HermesSettingsActivity.kt` (button).
 Row position (12-02, approws4): the row is the FIRST child of `main_keyboard_frame.xml` (above the icon bar; the layout file order changed: row, strip_container, keyboard wrapper). `AppRowView.place(above)` re-parents it under `strip_container` when Settings > App rows > Row position = Below; called from `ThothAppRows.prepare` (next field, no restart). Saved as `pos=above|below` in the existing `app_rows_cfg` text. No new core file; height rule untouched (same total in both positions). The Obsidian chip popup positions itself from the row's window location, so it follows the row in either position.
 To remove: master switch in Settings > App rows (row gone, keys exactly the slider height); Row position = Below restores the old order. To remove the code: revert these lines; nothing else depends on them.
+
+## Diary D3: strip Diary icon, chip rows, hold menu, voice, sealed queue, Kotlin rank port (12-03, branch diary from app-rows)
+New Thoth files: `hermes/ThothDiaryRank.kt` (pure, port of Mauj `rank.ts`, tested on the SAME fixture `src/test/resources/diary-rank.json`), `ThothDiaryLogic.kt` (pure: voice splitter + matcher, entries, gates, hold helpers), `ThothDiaryQueue.kt` (pure sealed queue, same Storage/Crypto seams as the idea queue), `ThothDiaryCache.kt` (pure: the phone own sealed copy of the Mac log + pin/hide/always), `ThothDiary.kt` (Android glue: storage, the two Mac calls, retry job), `ThothDiaryVoice.kt` (one-shot Say it), `ThothDiaryUi.kt` (chip rows, Undo bar, hold items), `res/drawable/thoth_ic_diary.xml`. Tests: `ThothDiaryRankTest`, `ThothDiaryLogicTest`, `ThothDiaryQueueTest`, `ThothDiaryWiringTest`.
+HeliBoard core files touched (one line each):
+
+| File | Why |
+|---|---|
+| `keyboard/internal/keyboard_parser/floris/KeyCode.kt` | `HERMES_DIARY = -10069` + added to the pass-through list (Diary icon code). |
+| `keyboard/KeyboardActionListenerImpl.kt` | `KeyCode.HERMES_DIARY` joins the strip codes routed to `HermesController.onStripKey`. |
+| `AndroidManifest.xml` | One job service `ThothDiarySyncService` (retry of queued entries; same pattern as `ThothIdeaSyncService`). |
+
+Thoth-owned edits: `HermesController.kt` (strip door, `dismiss()` and `open()` close the chip rows, hold items, `diaryFieldText()`), `ThothLayout.kt` (strip item `diary`; `AI_PILL_DP` 64 -> 58 so nine icons still fit 384 dp), `ThothIconStrip.kt` (icon, hold menu, AI pill side padding 10/12 -> 8/8 dp), `ThothHold.kt` (`HoldKey.DIARY` + four items), `ThothPrivacy.kt` (`Feature.DIARY`), `ThothPrivacyActivity.kt` (Diary section: switch, waiting count, Reset chip learning). Mac side: `api/diary_routes.py`, `api/keyboard_api.py` (`POST /v1/diary`, `GET /v1/diary/history`).
+To remove: delete the three core lines above and the Thoth files; the Mac routes are independent.

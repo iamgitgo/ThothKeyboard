@@ -193,6 +193,7 @@ object KeyCode {
     const val HERMES_SLOT =               -10066 // Thoth layout tweak 11-29: configurable top-strip slot (clipboard by default)
     const val HERMES_IDEA =               -10067 // Thoth idea capture v2: permanent Idea icon, tap = new idea note in Obsidian
     const val HERMES_IDEA_FIELD =         -10068 // same icon, long press = put the current field text into the new note
+    const val HERMES_DIARY =              -10069 // Diary D3: strip Diary icon, tap = chip row (hold = small menu)
 
     // Valid in popups and for toolbar key long press only
     const val KEY_REPEAT =                -11000
@@ -220,7 +221,7 @@ object KeyCode {
         MEDIA_PREVIOUS, VOL_UP, VOL_DOWN, MUTE, F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12, BACK,
         TIMESTAMP, CTRL_LEFT, CTRL_RIGHT, ALT_LEFT, ALT_RIGHT, META_LEFT, META_RIGHT, SEND_INTENT_ONE, SEND_INTENT_TWO,
         SEND_INTENT_THREE, EMOJI_SEARCH, INLINE_EMOJI_SEARCH_DONE, META_LOCK,
-        BACKGROUND_GATHERING, BACKGROUND_GATHERING_TEMP_OFF, DPAD, HERMES_AI, HERMES_TOOLS, HERMES_SNIPPETS, HERMES_SEND, HERMES_MENU, HERMES_MIC, HERMES_SLOT, HERMES_IDEA, HERMES_IDEA_FIELD,
+        BACKGROUND_GATHERING, BACKGROUND_GATHERING_TEMP_OFF, DPAD, HERMES_AI, HERMES_TOOLS, HERMES_SNIPPETS, HERMES_SEND, HERMES_MENU, HERMES_MIC, HERMES_SLOT, HERMES_IDEA, HERMES_IDEA_FIELD, HERMES_DIARY,
         -> this
 
         KEY_REPEAT if (longPress) -> this

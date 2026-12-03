@@ -8,8 +8,8 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class ThothLayoutTest {
-    @Test fun stripOrderIsToolsEmojiSlotSnippetsSendIdeaAiMenu() {
-        assertEquals(listOf("tools", "emoji", "slot", "snippets", "send", "idea", "ai", "menu"), ThothLayout.ITEMS.map { it.id })
+    @Test fun stripOrderIsToolsEmojiSlotSnippetsSendDiaryIdeaAiMenu() {
+        assertEquals(listOf("tools", "emoji", "slot", "snippets", "send", "diary", "idea", "ai", "menu"), ThothLayout.ITEMS.map { it.id })
     }
 
     @Test fun noMicIconInTheTopStrip() {
