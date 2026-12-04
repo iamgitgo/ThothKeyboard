@@ -22,7 +22,7 @@ import android.os.Bundle
 class ThothDiaryBridgeProvider : ContentProvider() {
     companion object {
         const val PERMISSION = "org.thoth.keyboard.permission.DIARY_BRIDGE"
-        private const val SEND_WAIT_MS = 5_000L
+        private const val SEND_WAIT_MS = 3_000L
         private val ID_RE = Regex("^[A-Za-z0-9_-]{8,64}$")
     }
 
@@ -52,14 +52,14 @@ class ThothDiaryBridgeProvider : ContentProvider() {
         if (!ThothDiary.switchOn()) return out.apply { putString("state", ThothDiaryBridge.State.OFF.name.lowercase()) }
         val now = ThothDiary.now(); val nowMs = System.currentTimeMillis()
         val k = n.coerceIn(1, 6)
+        val origin = HermesSettings.endpoint(ctx)
         val mac = ThothDiary.macChips(ctx, k)?.take(k)
-        if (mac != null) {
-            ThothDiary.saveChipsCache(ctx, ThothDiaryBridge.Cached(now.day, nowMs, mac))
-            ThothDiary.pullAsync(ctx)  // keeps the local copy (the offline fallback) fresh; rate limited inside
-        }
+        if (mac != null) ThothDiary.saveChipsCache(ctx, ThothDiaryBridge.Cached(now.day, nowMs, mac, origin))
+        // keeps the local copy (the offline fallback, and the ranking while the Mac has no chips route) fresh; rate limited inside
+        ThothDiary.pullAsync(ctx)
         val v = ThothDiary.view(ctx)
         val local = ThothDiaryBridge.fromRank(v.chips, v.items, v.history, k)
-        val (state, chips) = ThothDiaryBridge.choose(mac, ThothDiary.loadChipsCache(ctx), local, nowMs, now.day)
+        val (state, chips) = ThothDiaryBridge.choose(mac, ThothDiary.loadChipsCache(ctx), local, nowMs, now.day, ThothDiary.counts(ctx).waiting, origin)
         out.putString("state", state.name.lowercase())
         out.putStringArray("names", chips.map { it.name }.toTypedArray())
         out.putStringArray("kinds", chips.map { it.kind }.toTypedArray())

@@ -33,7 +33,8 @@ object ThothDiaryBridge {
 
     data class Chip(val name: String, val kind: String, val qty: Double? = null, val unit: String? = null)
 
-    data class Cached(val day: String, val atMs: Long, val chips: List<Chip>)
+    /** [origin] = the Mac endpoint the answer came from: an answer from another endpoint (settings changed) is never shown as "last known". */
+    data class Cached(val day: String, val atMs: Long, val chips: List<Chip>, val origin: String = "")
 
     private fun chipFrom(x: JsonObject): Chip? {
         val name = ThothDiaryLogic.cleanField((x["name"] as? JsonPrimitive)?.contentOrNull)
@@ -60,21 +61,24 @@ object ThothDiaryBridge {
     }
 
     /** Picks what the strip shows and says where it came from. */
-    fun choose(mac: List<Chip>?, cached: Cached?, local: List<Chip>, nowMs: Long, today: String): Pair<State, List<Chip>> = when {
+    fun choose(mac: List<Chip>?, cached: Cached?, local: List<Chip>, nowMs: Long, today: String, waiting: Int = 0, origin: String = ""): Pair<State, List<Chip>> = when {
         mac != null -> State.MAC to mac
-        cached != null && cached.day == today && nowMs - cached.atMs in 0..CACHE_MAX_AGE_MS && cached.chips.isNotEmpty() -> State.CACHE to cached.chips
+        // taps still waiting to reach the Mac: the Mac's old answer does not know them, the local ranking does (it merges the queue),
+        // so a chip that was just logged leaves the strip even while offline
+        waiting > 0 && local.isNotEmpty() -> State.LOCAL to local
+        cached != null && cached.origin == origin && cached.day == today && nowMs - cached.atMs in 0..CACHE_MAX_AGE_MS && cached.chips.isNotEmpty() -> State.CACHE to cached.chips
         local.isNotEmpty() -> State.LOCAL to local
         else -> State.NONE to emptyList()
     }
 
     fun encodeCache(c: Cached): String = buildJsonObject {
-        put("v", 1); put("day", c.day); put("at", c.atMs)
+        put("v", 1); put("day", c.day); put("at", c.atMs); put("origin", c.origin)
         put("chips", buildJsonArray { c.chips.forEach { x -> add(buildJsonObject { put("name", x.name); put("kind", x.kind); if (x.qty != null) put("qty", x.qty); if (x.unit != null) put("unit", x.unit) }) } })
     }.toString()
 
     fun decodeCache(text: String): Cached? = try {
         val o = Json.parseToJsonElement(text) as JsonObject
-        Cached((o["day"] as JsonPrimitive).content, (o["at"] as JsonPrimitive).long, (o["chips"] as JsonArray).map { chipFrom(it as JsonObject)!! })
+        Cached((o["day"] as JsonPrimitive).content, (o["at"] as JsonPrimitive).long, (o["chips"] as JsonArray).map { chipFrom(it as JsonObject)!! }, (o["origin"] as? JsonPrimitive)?.contentOrNull.orEmpty())
     } catch (_: Exception) { null }
 
     // ---- request checks (the provider trusts nothing from the caller beyond the signature permission) ----

@@ -54,12 +54,17 @@ class ThothDiaryBridgeTest {
         assertEquals(ThothDiaryBridge.State.LOCAL to listOf(chipB), ThothDiaryBridge.choose(null, old, listOf(chipB), now, "2026-12-03"))
         assertEquals(ThothDiaryBridge.State.LOCAL to listOf(chipB), ThothDiaryBridge.choose(null, cached.copy(day = "2026-12-02"), listOf(chipB), now, "2026-12-03"))
         assertEquals(ThothDiaryBridge.State.NONE to emptyList(), ThothDiaryBridge.choose(null, null, emptyList(), now, "2026-12-03"))
+        // an answer cached from another endpoint (settings changed) is never shown as "last known"
+        assertEquals(ThothDiaryBridge.State.LOCAL to listOf(chipB), ThothDiaryBridge.choose(null, cached.copy(origin = "http://other:1"), listOf(chipB), now, "2026-12-03"))
+        // offline with a tap still waiting: the local ranking wins over the (older) cached Mac answer, so the logged chip is gone
+        assertEquals(ThothDiaryBridge.State.LOCAL to listOf(chipB), ThothDiaryBridge.choose(null, cached, listOf(chipB), now, "2026-12-03", waiting = 1))
+        assertEquals(ThothDiaryBridge.State.CACHE to listOf(chipA), ThothDiaryBridge.choose(null, cached, emptyList(), now, "2026-12-03", waiting = 1))
         // a Mac answer with no open chips is still the Mac's answer (everything done today)
         assertEquals(ThothDiaryBridge.State.MAC to emptyList(), ThothDiaryBridge.choose(emptyList(), cached, listOf(chipB), now, "2026-12-03"))
     }
 
     @Test fun cacheRoundTrip() {
-        val c = ThothDiaryBridge.Cached("2026-12-03", 123L, listOf(ThothDiaryBridge.Chip("Warm water", "drink", 3.0, "glasses"), chipA))
+        val c = ThothDiaryBridge.Cached("2026-12-03", 123L, listOf(ThothDiaryBridge.Chip("Warm water", "drink", 3.0, "glasses"), chipA), "http://100.1.2.3:8651")
         assertEquals(c, ThothDiaryBridge.decodeCache(ThothDiaryBridge.encodeCache(c)))
         assertNull(ThothDiaryBridge.decodeCache("junk"))
     }
