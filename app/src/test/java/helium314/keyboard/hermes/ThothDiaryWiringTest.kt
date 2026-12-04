@@ -89,7 +89,8 @@ class ThothDiaryWiringTest {
         assertEquals(ThothDiaryLogic.Gate.OPEN, ThothDiaryLogic.gate(false, false, true), "the gate for tapping a chip does not look at the kill switch")
         val s = src("hermes/ThothDiary.kt")
         assertTrue(s.contains("ThothPrivacy.begin(ThothPrivacy.Feature.DIARY)"), "both Mac calls go through the gate")
-        assertEquals(3, Regex("""\bhttp\(""").findAll(s).count(), "the definition + sendItem + pull: the only paths to the Mac")
+        // D7 added two callers of the same gated http(): the tick event in sendItem and macChips (the ARK strip). Still no other path to the Mac.
+        assertEquals(5, Regex("""\bhttp\(""").findAll(s).count(), "the definition + sendItem (entry/del) + sendItem (tick) + pull + macChips: the only paths to the Mac")
     }
 
     @Test fun masterSwitchDefaultsOnAndIsStoredAsOneFlag() {

@@ -24,7 +24,8 @@ import kotlinx.serialization.json.put
  * If the Keystore refuses, the item is STILL kept (never lost) behind the visible [ThothIdea.PLAIN] marker and counted as unsealed.
  */
 object ThothDiaryQueue {
-    enum class Kind { ENTRY, DEL }
+    /** TICK (D7): an exact tick event from ARK; [Item.text] = card + unit separator + sub-task ([ThothDiaryBridge.tickText]), [Item.ekind] = on|off, [Item.qty] = points. */
+    enum class Kind { ENTRY, DEL, TICK }
 
     class Item(
         val id: String, val kind: Kind, val day: String, val time: String,
@@ -98,6 +99,14 @@ object ThothDiaryQueue {
         fun addDel(day: String, time: String, line: Int, now: Long, id: String = ThothIdea.newId()): Item? {
             if (line < 1) return null
             return synchronized(lock) { Item(id, Kind.DEL, day, time, line = line, created = now).also { persist(it) } }
+        }
+
+        /** D7: durable before returning. Null when the tick is not acceptable (same checks as the Mac route). The id is the Mac's idempotency key. */
+        fun addTick(id: String, day: String, time: String, card: String, text: String, on: Boolean, pts: Int?, now: Long): Item? {
+            if (ThothDiaryBridge.checkTick(card, text, day, time, pts) != null) return null
+            return synchronized(lock) {
+                Item(id, Kind.TICK, day, time, if (on) "on" else "off", ThothDiaryBridge.tickText(card, text), pts?.toDouble(), "ark", 0, now).also { persist(it) }
+            }
         }
 
         /** Oldest first. Files that cannot be read are skipped, never deleted. */

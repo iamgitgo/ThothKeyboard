@@ -167,6 +167,18 @@ object ThothDiary {
 
     internal fun sendItem(endpoint: String, token: String, i: ThothDiaryQueue.Item): ThothDiaryQueue.Send {
         val body = JSONObject()
+        if (i.kind == ThothDiaryQueue.Kind.TICK) {  // D7 item c: an exact ARK tick -> POST /v1/diary/tick (append-only _Ticks line, src:ark)
+            val (card, text) = ThothDiaryBridge.splitTick(i.text)
+            val t = JSONObject().put("id", i.id).put("day", i.day).put("time", i.time).put("card", card).put("text", text).put("on", i.ekind == "on")
+            i.qty?.let { t.put("pts", it.toInt()) }
+            return when (http(endpoint, token, "POST", "/v1/diary/tick", body.put("ticks", JSONArray().put(t)).toString())) {
+                is Reply.Body -> ThothDiaryQueue.Send.Ok(null)
+                Reply.Retry -> ThothDiaryQueue.Send.Retry
+                Reply.Offline -> ThothDiaryQueue.Send.Offline
+                Reply.BadToken -> ThothDiaryQueue.Send.BadToken
+                Reply.Rejected -> ThothDiaryQueue.Send.Rejected
+            }
+        }
         if (i.kind == ThothDiaryQueue.Kind.ENTRY) {
             val e = JSONObject().put("id", i.id).put("day", i.day).put("time", i.time).put("kind", i.ekind).put("text", i.text).put("src", i.src)
             ThothDiaryLogic.qtyText(i.qty)?.let { e.put("qty", it) }
@@ -245,6 +257,36 @@ object ThothDiary {
             ThothDiaryRank.Log(x.getString("day"), x.getInt("minute"), x.getString("item"), if (x.has("qty") && !x.isNull("qty")) x.getDouble("qty") else null) } }
         Pulled(items, stacks, log)
     } catch (_: Exception) { null }
+
+    // ---------------------------------------------------------------- D7: the ARK home strip bridge (see ThothDiaryBridge)
+    private const val CHIPS_FILE = "chips.dc"
+
+    /** The Mac's ranked chips for right now (`GET /v1/diary/chips`), or null when it cannot answer. Blocking: helper thread only. */
+    fun macChips(c: Context, n: Int): List<ThothDiaryBridge.Chip>? {
+        val ctx = c.applicationContext
+        ThothPrivacy.attach(ctx)
+        val now = now()
+        val r = http(HermesSettings.endpoint(ctx), HermesSettings.token(ctx).orEmpty(), "GET",
+            "/v1/diary/chips?day=${now.day}&now=${ThothDiaryLogic.minuteToTime(now.minute)}&n=$n", null) as? Reply.Body ?: return null
+        return ThothDiaryBridge.parseChips(r.text)
+    }
+
+    fun loadChipsCache(c: Context): ThothDiaryBridge.Cached? {
+        val b = st(c).read(CHIPS_FILE) ?: return null
+        val plain = (if (b.isNotEmpty() && b[0] == ThothIdea.PLAIN) b.copyOfRange(1, b.size) else ThothIdeas.KeystoreCrypto.open(b)) ?: return null
+        return ThothDiaryBridge.decodeCache(String(plain, Charsets.UTF_8))
+    }
+
+    fun saveChipsCache(c: Context, cached: ThothDiaryBridge.Cached) {
+        try { val plain = ThothDiaryBridge.encodeCache(cached).toByteArray(Charsets.UTF_8); st(c).write(CHIPS_FILE, ThothIdeas.KeystoreCrypto.seal(plain) ?: (byteArrayOf(ThothIdea.PLAIN) + plain)) } catch (_: Exception) { /* a convenience copy */ }
+    }
+
+    /** Waits (at most [maxMs]) until the queue has nothing left that can go now; true = the Mac took everything. */
+    fun awaitSent(c: Context, maxMs: Long): Boolean {
+        val end = System.currentTimeMillis() + maxMs
+        while (System.currentTimeMillis() < end) { if (queue(c).counts().waiting == 0) return true; try { Thread.sleep(150) } catch (_: InterruptedException) { break } }
+        return queue(c).counts().waiting == 0
+    }
 
     fun pullAsync(c: Context, force: Boolean = false, done: (Boolean) -> Unit = {}) {
         val ctx = c.applicationContext

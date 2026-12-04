@@ -19,6 +19,8 @@ SPDX-License-Identifier: Apache-2.0 AND GPL-3.0-only
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <!-- Thoth v2c: dictation mic key; only records after a tap (runtime permission, explained on first use) -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Diary D7: same-signature-only door for the ARK launcher's Diary strip (see ThothDiaryBridgeProvider) -->
+    <permission android:name="org.thoth.keyboard.permission.DIARY_BRIDGE" android:protectionLevel="signature" />
     <queries>
         <intent><action android:name="android.speech.RecognitionService" /></intent>
     </queries>
@@ -182,6 +184,13 @@ SPDX-License-Identifier: Apache-2.0 AND GPL-3.0-only
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity-alias>
+
+        <!-- Diary D7: the ARK launcher's home Diary strip asks Thoth for chips and hands it taps + ticks (ARK has no network).
+             Only apps signed with the same key can call it (signature permission); no table, call() only. -->
+        <provider android:name="helium314.keyboard.hermes.ThothDiaryBridgeProvider"
+                android:authorities="${applicationId}.diarybridge"
+                android:permission="org.thoth.keyboard.permission.DIARY_BRIDGE"
+                android:exported="true" />
 
         <!-- Diary D3: retries queued diary entries when the network is back -->
         <service android:name="helium314.keyboard.hermes.ThothDiarySyncService"
