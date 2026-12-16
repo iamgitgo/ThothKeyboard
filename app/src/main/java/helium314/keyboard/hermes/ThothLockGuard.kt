@@ -34,13 +34,13 @@ object ThothLockGuard {
      */
     private val ALLOWED_ACTS = setOf(
         Act.IDEA, Act.IDEA_FIELD, Act.DATE, Act.TIME, Act.DATETIME, Act.DAILY, Act.HINGLISH, Act.LANG_SWITCH,
-        Act.KILL, Act.UNDO, Act.REDO, Act.NUMBER_ROW, Act.CLEAN,
+        Act.KILL, Act.UNDO, Act.REDO, Act.NUMBER_ROW, Act.HEIGHT, Act.CLEAN,
     )
 
     fun actAllowedWhileLocked(a: Act) = a in ALLOWED_ACTS
 
     /** Hold-menu actions that stay usable while locked (pure toggles / language). */
-    private val ALLOWED_HOLD = setOf(ThothHold.LANG_EN, ThothHold.LANG_HI, ThothHold.CLEAN_TOGGLE, ThothHold.NUMBER_ROW, ThothHold.IDEA_FIELD) // IDEA_BAR is NOT here: it reads the idea list
+    private val ALLOWED_HOLD = setOf(ThothHold.LANG_EN, ThothHold.LANG_HI, ThothHold.CLEAN_TOGGLE, ThothHold.NUMBER_ROW, ThothHold.HEIGHT, ThothHold.IDEA_FIELD) // IDEA_BAR is NOT here: it reads the idea list
 
     fun holdAllowedWhileLocked(id: String) = id in ALLOWED_HOLD
 

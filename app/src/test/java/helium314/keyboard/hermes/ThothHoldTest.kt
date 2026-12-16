@@ -157,7 +157,7 @@ class ThothHoldTest {
     @Test fun onlyTheApprovedKeysHaveAHoldMenuAndEmojiHasNone() {
         // ?123 joined on 11-30 (number row quick switch); the emoji key still has no hold
         assertEquals(setOf("space", "mic", "ai", "clipboard", "snippets", "numrow", "idea", "diary"), HoldKey.entries.map { it.id }.toSet())
-        assertEquals(listOf("Number row"), ThothHold.items(HoldKey.NUMBER_ROW).map { it.label })
+        assertEquals(listOf("Number row", "Height"), ThothHold.items(HoldKey.NUMBER_ROW).map { it.label })
     }
 
     @Test fun labelsShowTheCurrentState() {

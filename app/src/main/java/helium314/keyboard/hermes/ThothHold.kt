@@ -13,7 +13,7 @@ enum class HoldKey(val id: String, val title: String, val help: String) {
     AI("ai", "AI key", "Hold: Ask AI, Summarize, Explain. Tap still opens the AI row."),
     CLIPBOARD("clipboard", "Clipboard key (top strip slot)", "Hold: Send to Mac (clipboard or selected text). Only when the slot is set to Clipboard."),
     SNIPPETS("snippets", "Snippets key", "Hold: Snippet folders, Save as snippet, Shortcuts list, Templates."),
-    NUMBER_ROW("numrow", "?123 key (number row)", "Hold ?123 without sliding: Number row ON or OFF, release over it to switch. Tap still opens the symbols page; press, slide to a symbol and release still types it."),
+    NUMBER_ROW("numrow", "?123 key (number row)", "Hold ?123 without sliding: Number row ON or OFF, or Height (key height bar), release over it to choose. Tap still opens the symbols page; press, slide to a symbol and release still types it."),
     IDEA("idea", "Idea bulb (top strip)", "Hold: Idea Bar (lists, park, promote), Save field text as idea. Tap still opens a new idea note in Obsidian, exactly as before. The Idea Bar never opens while the phone is locked."),
     DIARY("diary", "Diary icon (top strip)", "Hold: Took my meds (this slot's meds, after a confirm tap), Same as last meal, Feeling, Open Diary (Mauj). Tap opens the chip row. Nothing opens while the phone is locked.");
 }
@@ -44,6 +44,7 @@ object ThothHold {
     const val SHORTCUTS = "shortcuts_list"
     const val TEMPLATES = "templates"
     const val NUMBER_ROW = "number_row"
+    const val HEIGHT = "height" // 12-16: opens the key-height bar (- % +)
     const val IDEA_BAR = "idea_bar"
     const val IDEA_FIELD = "idea_field"
     const val DIARY_MEDS = "diary_meds"
@@ -64,7 +65,7 @@ object ThothHold {
         HoldKey.CLIPBOARD -> listOf(HoldItem(SEND_MAC, "Send to Mac", network = true))
         HoldKey.SNIPPETS -> listOf(
             HoldItem(SNIP_FOLDERS, "Snippet folders"), HoldItem(SNIP_SAVE, "Save as snippet"), HoldItem(SHORTCUTS, "Shortcuts list"), HoldItem(TEMPLATES, "Templates"))
-        HoldKey.NUMBER_ROW -> listOf(HoldItem(NUMBER_ROW, "Number row"))
+        HoldKey.NUMBER_ROW -> listOf(HoldItem(NUMBER_ROW, "Number row"), HoldItem(HEIGHT, "Height"))
         // Idea Bar is the FIRST item (Amit 11-30); a tap on the bulb stays "new idea note in Obsidian". The old bulb long press (field text as idea) is the second item.
         HoldKey.IDEA -> listOf(HoldItem(IDEA_BAR, "Idea Bar", network = true), HoldItem(IDEA_FIELD, "Save field text as idea"))
         // Diary D3 (spec 1A): logging is local (sealed queue), so none of these is a network item; Open Diary only starts the browser.

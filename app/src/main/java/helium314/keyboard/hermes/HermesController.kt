@@ -33,7 +33,7 @@ object HermesController {
     // Thoth E: WRITE / TRANS / EXPLAIN = the grouped writing helpers under More; TONE = the formal-to-casual slider
     // Thoth F: VAULT = Hermes + Obsidian page (Capture, Remind, Project note, Find note, Dates, Photo to text, Voice note)
     private enum class Page { MAIN, MORE, TOOLS, SNIPPETS, BLANKS, SEND, SHORTCUTS, MAC, CLIPS, OVERFLOW, WRITE, TRANS, EXPLAIN, TONE, VAULT, CAPTURE, PROJECTS, DATES, VNOTE, EDIT, COPIED,
-        HOLD, SAVESNIP, TXTSHORT, SYMBOLS, CONFIRM, IDEABAR, OBSIDIAN, TEMPLATES } // OBSIDIAN / TEMPLATES = Idea System Phase 4 (Obsidian helper row, templates panel); IDEABAR = Idea System Phase 3 (chips; the list panel is ThothIdeaPanel); hold-menus 11-29: HOLD = status row for a hold action, SAVESNIP = folder picker, TXTSHORT = text shortcut list, SYMBOLS = chip row on the ?123 page; Command layer: CONFIRM = "Send?" row for items with a real side effect
+        HOLD, SAVESNIP, TXTSHORT, SYMBOLS, CONFIRM, IDEABAR, OBSIDIAN, TEMPLATES, HEIGHT } // HEIGHT (12-16) = the key-height bar: - % + Reset Done; OBSIDIAN / TEMPLATES = Idea System Phase 4 (Obsidian helper row, templates panel); IDEABAR = Idea System Phase 3 (chips; the list panel is ThothIdeaPanel); hold-menus 11-29: HOLD = status row for a hold action, SAVESNIP = folder picker, TXTSHORT = text shortcut list, SYMBOLS = chip row on the ?123 page; Command layer: CONFIRM = "Send?" row for items with a real side effect
 
     // Command layer: the confirm row for Send to Hermes / Open Loops / Mac (release alone never sends)
     private var confirmTitle = ""
@@ -203,9 +203,9 @@ object HermesController {
         page = start; home = start
         armed = null
         profile = AppProfile.forPackage(ime.currentInputEditorInfo?.packageName)
-        if (isBlocked(ime)) { statusText = blockedMsg(ime); showPopup(view, ime, connection, false); return }
-        // locked-device guard: re-checked on EVERY panel open; only the ?123 chip row and the idea confirm row stay available
-        if (start != Page.SYMBOLS && start != Page.CONFIRM && ThothLockGuard.locked(ime)) { statusText = ThothLockGuard.MESSAGE; showPopup(view, ime, connection, false); return }
+        if (start != Page.HEIGHT && isBlocked(ime)) { statusText = blockedMsg(ime); showPopup(view, ime, connection, false); return } // the height bar is layout only: it works in password fields too
+        // locked-device guard: re-checked on EVERY panel open; only the ?123 chip row, the height bar and the idea confirm row stay available
+        if (start != Page.SYMBOLS && start != Page.CONFIRM && start != Page.HEIGHT && ThothLockGuard.locked(ime)) { statusText = ThothLockGuard.MESSAGE; showPopup(view, ime, connection, false); return }
         if (ThothPrivacy.isOffline() && (start == Page.MAIN || start == Page.SEND || start == Page.IDEABAR)) { // kill switch: AI + Send + Idea Bar rows are network only
             statusText = ThothPrivacy.OFFLINE_MESSAGE; showPopup(view, ime, connection, false); return
         }
@@ -292,6 +292,7 @@ object HermesController {
             ThothHold.SHORTCUTS -> openFresh(ime, conn, Page.TXTSHORT)
             // ?123 hold: the press already opened the symbols page, so after the switch go back to the letters
             ThothHold.NUMBER_ROW -> holdToast(ThothNumberRow.toast(ThothNumberRowGlue.toggle(view.context, backToLetters = true)))
+            ThothHold.HEIGHT -> openHeightBar(ime, conn, backToLetters = true) // the press already opened ?123: back to the letters so you see them resize
             ThothHold.IDEA_BAR -> return openIdeaBar(ime, conn)
             ThothHold.IDEA_FIELD -> { dismiss(); saveFieldIdea(ime, conn) } // the old bulb long press
             // Diary D3 hold menu: Took my meds (confirm tap first) / Same as last meal / Feeling / Open Diary
@@ -343,7 +344,7 @@ object HermesController {
         val view = anchor?.get() ?: return "Keyboard is not ready"
         ThothLockGuard.refuseAct(ThothLockGuard.locked(ime), item.act)?.let { return it } // locked-device guard: re-checked on every item run
         if (item.network && ThothPrivacy.isOffline()) return ThothPrivacy.OFFLINE_MESSAGE
-        if (item.act != Act.KILL && item.act != Act.NUMBER_ROW && item.act != Act.IDEA && isBlocked(ime)) return blockedMsg(ime) // number row = layout setting, allowed everywhere
+        if (item.act != Act.KILL && item.act != Act.NUMBER_ROW && item.act != Act.HEIGHT && item.act != Act.IDEA && isBlocked(ime)) return blockedMsg(ime) // number row = layout setting, allowed everywhere
         fun withRow(start: Page, block: () -> Unit) { openFresh(ime, conn, start); if (popup != null && !isBlocked(ime)) block() }
         fun mode(m: HermesMode) = withRow(Page.MAIN) { run(view, ime, conn, ModeRef.Builtin(m)) }
         fun code(c: Int) = ime.onCodeInput(c, helium314.keyboard.latin.common.Constants.SUGGESTION_STRIP_COORDINATE,
@@ -399,12 +400,35 @@ object HermesController {
             Act.YOGA -> arm(HermesMac.Shortcut.YOGA_TV)
             Act.NEST -> arm(HermesMac.Shortcut.NEST_HUB)
             Act.NUMBER_ROW -> return ThothNumberRow.toast(ThothNumberRowGlue.toggle(view.context, backToLetters = false))
+            Act.HEIGHT -> openHeightBar(ime, conn, backToLetters = false)
             Act.IDEA -> { dismiss(); openIdea(ime, conn); return null }
             Act.IDEA_BAR -> return openIdeaBar(ime, conn)
             Act.IDEA_FIELD -> confirmRow(ime, conn, "Save as idea", "Opens a new idea note in Obsidian with your selected text (else the whole field). Tap Save as idea to confirm.") {
                 saveFieldIdea(ime, conn) }
         }
         return null
+    }
+
+    // ---- key-height bar (12-16): [-] 85% [+] [Reset] [Done]; every tap resizes the open keyboard at once ----
+
+    private fun openHeightBar(ime: LatinIME, conn: RichInputConnection, backToLetters: Boolean) {
+        if (backToLetters) helium314.keyboard.keyboard.KeyboardSwitcher.getInstance().reloadKeyboard() // letters, so the resize is visible
+        openFresh(ime, conn, Page.HEIGHT)
+    }
+
+    private fun heightTap(view: View, ime: LatinIME, conn: RichInputConnection, action: (android.content.Context, Boolean) -> Unit) {
+        val ctx = view.context.applicationContext
+        action(ctx, ThothHeightGlue.hasRow())
+        ThothHeightGlue.apply(keepPage = true)
+        page = Page.HEIGHT; render(view, ime, conn, true)
+        // the keyboard grows / shrinks from the bottom: move the bar with the icon strip once the new layout is in
+        listOf(120L, 400L).forEach { d -> main.postDelayed({ if (popup != null && page == Page.HEIGHT) repositionPopup(view) }, d) }
+    }
+
+    private fun repositionPopup(view: View) {
+        val pw = popup ?: return
+        val loc = IntArray(2); view.getLocationInWindow(loc)
+        pw.update(loc[0], loc[1], view.width, view.height.coerceAtLeast(dp(view, 44)))
     }
 
     /** Called when the keyboard page changes: the ?123 page gets the stamp chip row, any other page removes it. */
@@ -831,6 +855,16 @@ object HermesController {
                 ThothTemplates.all(mine).forEach { t -> add(t.name, tool = !t.builtin, accent = false) { insertTemplate(view, ime, connection, t, enabled) } }
                 add("Save selection \u25B8", accent = true) { startSaveTemplate(view, ime, connection) }
                 add("Manage", tool = true) { openTemplatesScreen(view) }
+            }
+            Page.HEIGHT -> { // key-height bar: edits the size for the kind of app in front of you (with a row / without a row)
+                val withRow = ThothHeightGlue.hasRow()
+                val cur = ThothHeightGlue.get(view.context, withRow)
+                statusText = ThothHeight.caption(withRow)
+                add("\u2212") { if (ThothHeight.canStep(cur, -1)) heightTap(view, ime, connection) { c, w -> ThothHeightGlue.set(c, w, ThothHeight.step(cur, -1)) } }
+                add("${ThothHeight.percent(cur)}%", accent = true) { }
+                add("+") { if (ThothHeight.canStep(cur, 1)) heightTap(view, ime, connection) { c, w -> ThothHeightGlue.set(c, w, ThothHeight.step(cur, 1)) } }
+                add("Reset", tool = true) { heightTap(view, ime, connection) { c, w -> ThothHeightGlue.reset(c, w) } }
+                add("Done") { dismiss() }
             }
             Page.CONFIRM -> { // Command layer: a real-side-effect item waits here for its own confirm tap
                 add("\u2715 Cancel") { confirmAction = null; dismiss() }
@@ -2101,6 +2135,21 @@ object HermesController {
         android.widget.Toast.makeText(view.context, msg, android.widget.Toast.LENGTH_SHORT).show(); ThothAppRows.flash(msg)
     }
 
+    /** The confirm row for a side-effect row button; the action runs only on its second tap. Text is taken now, so a changed selection can not swap it. */
+    private fun rowConfirm(btn: AppRowProfiles.Btn, view: View, ime: LatinIME, conn: RichInputConnection, sel: String?, clip: () -> String?) {
+        when (btn) {
+            B.SEND_MAC -> confirmRow(ime, conn, "Send to Mac", "Sends your selected text (else the copied text) to the Mac. Tap Send to Mac to confirm.") {
+                sendClipToMac(view, ime, conn) }
+            B.BUY -> { val t = sel ?: clip() ?: return
+                confirmRow(ime, conn, "Save buy note", "Saves your selected (else copied) text as a #buy note. Tap Save buy note to confirm.") {
+                    toastTask(view, "Saving\u2026") { ep, tk -> HermesMac.capture(ep, tk, t, listOf("buy")) } } }
+            B.IDEA -> { val t = sel?.let { ThothObsidianIdea.clean(it) }
+                confirmRow(ime, conn, "Save as idea", "Opens a new idea note in Obsidian with your selected text. Tap Save as idea to confirm.") {
+                    ThothNewIdeaActivity.start(ime, t) } }
+            else -> {}
+        }
+    }
+
     fun runAppRow(btn: AppRowProfiles.Btn, snippetFolderHint: String? = null) {
         val ime = lastIme?.get() ?: return; val conn = lastConn?.get() ?: return; val view = anchor?.get() ?: return
         if (isBlocked(ime)) { rowToast(view, blockedMsg(ime)); return }          // privacy gates are re-checked on every tap
@@ -2113,6 +2162,8 @@ object HermesController {
         if (needSel && sel == null) { rowToast(view, "Select the text first"); return }
         val clip by lazy { clipboardText(view.context)?.take(MAX_CHARS) }
         if (needSelOrClip && sel == null && clip == null) { rowToast(view, "Select or copy the text first"); return }
+        // Side-effect buttons (send / write a note) never fire on the first tap: same "Send?" confirm row as the Command layer (AppRowProfiles.needsConfirm, tested)
+        if (AppRowProfiles.needsConfirm(btn, sel != null)) { rowConfirm(btn, view, ime, conn, sel, clip = { clip }); return }
         fun ai(mode: HermesMode) { openFresh(ime, conn, Page.COPIED); if (popup != null) run(view, ime, conn, ModeRef.Builtin(mode)) }
         when (btn) {
             B.REPLY_SAME -> ai(HermesMode.REPLY_SAME)
@@ -2131,8 +2182,7 @@ object HermesController {
             }
             B.VOICE -> { openFresh(ime, conn, Page.VAULT); if (popup != null) voiceNote(view, ime, conn) }
             B.IDEA -> ThothNewIdeaActivity.start(ime, sel?.let { ThothObsidianIdea.clean(it) }) // selected text goes in; no selection = an empty new note
-            B.SEND_MAC -> { openFresh(ime, conn, Page.HOLD); if (popup != null) sendClipToMac(view, ime, conn) } // selection, else copied text
-            B.BUY -> { val t = sel ?: clip ?: return; toastTask(view, "Saving\u2026") { ep, tk -> HermesMac.capture(ep, tk, t, listOf("buy")) } } // #buy note in Keyboard Inbox
+            B.SEND_MAC, B.BUY -> rowConfirm(btn, view, ime, conn, sel, clip = { clip }) // never reached (needsConfirm above); kept so no path can send without the confirm row
             B.REMIND -> { openFresh(ime, conn, Page.COPIED); if (popup != null) remindParse(view, ime, conn) }
             B.PASTE -> { val t = clip ?: run { rowToast(view, "Nothing copied"); return }; conn.commitText(t, 1) }
             B.PASTE_GO -> {

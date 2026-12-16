@@ -184,7 +184,7 @@ public class KeyboardView extends View {
         }
 
         mKeyboard = keyboard;
-        mKeyScaleForText = (float) Math.sqrt(1 / Settings.getValues().mKeyboardHeightScale);
+        mKeyScaleForText = (float) Math.sqrt(1 / helium314.keyboard.hermes.ThothAppRows.effectiveScale(Settings.getValues().mKeyboardHeightScale)); // Thoth 12-16: row apps have their own height
         int scale = Math.min(2 * keyboard.mMostCommonKeyWidth, keyboard.mMostCommonKeyHeight - keyboard.mVerticalGap);
         int scaledKeySize = (int) (scale * mKeyScaleForText);
         mKeyDrawParams.updateParams(scaledKeySize, mKeyVisualAttributes);
@@ -285,7 +285,7 @@ public class KeyboardView extends View {
         }
 
         mShowsHints = Settings.getValues().mShowsHints;
-        final float scale = Settings.getValues().mKeyboardHeightScale;
+        final float scale = helium314.keyboard.hermes.ThothAppRows.effectiveScale(Settings.getValues().mKeyboardHeightScale); // Thoth 12-16
         mIconScaleFactor = scale < 0.8f ? scale + 0.2f : 1f;
         final Paint paint = mPaint;
         final Drawable background = getBackground();

@@ -99,6 +99,7 @@ class AppRowView @JvmOverloads constructor(context: Context, attrs: AttributeSet
 object ThothAppRows {
     private const val PREFS = "hermes_ai"
     private const val KEY_CFG = "app_rows_cfg"
+    private const val KEY_KEEP_MIGRATED = "approw_keep_off_migrated" // flag: the keep-height-OFF migration has run once
     private var host: WeakReference<AppRowView>? = null
 
     /** The row for the field in front of you (null = no row). Memory only. */
@@ -121,7 +122,12 @@ object ThothAppRows {
 
     fun config(c: Context): AppRowProfiles.Config {
         val ctx = c.applicationContext
-        val base = AppRowProfiles.parse(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_CFG, null))
+        val sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        var base = AppRowProfiles.parse(sp.getString(KEY_CFG, null))
+        if (!sp.getBoolean(KEY_KEEP_MIGRATED, false)) { // 12-16: one-time, "Row adds no height" goes OFF so letter keys stay full size; the setting stays in Settings > App rows
+            base = ThothHeight.migrateKeepOff(base, false)
+            sp.edit().putString(KEY_CFG, AppRowProfiles.serialize(base)).putBoolean(KEY_KEEP_MIGRATED, true).apply()
+        }
         // One switch for Obsidian: the Phase 4 "Obsidian helper row" setting, so the old screen and the new list always agree
         return AppRowProfiles.withOn(base, AppRowProfiles.Profile.OBSIDIAN, ThothObsidian.rowOn(ctx))
     }
@@ -130,6 +136,7 @@ object ThothAppRows {
         val ctx = c.applicationContext
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_CFG, AppRowProfiles.serialize(cfg)).apply()
         ThothObsidian.setRowOn(ctx, cfg.isOn(AppRowProfiles.Profile.OBSIDIAN))
+        keep = cfg.keepTotalHeight; rowScale = cfg.rowScale // cached values follow the save (height bar, Settings)
     }
 
     /** Master switch off = nothing of this feature draws and the keys are exactly as the slider says. */
@@ -149,7 +156,7 @@ object ThothAppRows {
             if (r == null && !pkg.isNullOrBlank() && hide == null && AppRowProfiles.profileOf(pkg) == null && pkg != ctx.packageName) {
                 recent.remove(pkg); recent.addFirst(pkg); while (recent.size > 8) recent.removeLast()
             }
-            current = r; keep = cfg.keepTotalHeight; lastAbove = cfg.rowAbove
+            current = r; keep = cfg.keepTotalHeight; lastAbove = cfg.rowAbove; rowScale = cfg.rowScale
             host?.get()?.place(cfg.rowAbove) // live: the order follows the setting at the next field
             host?.get()?.show(r)
         } catch (_: Exception) { // a problem in the row must never stop typing: no row, keys at the slider height
@@ -164,10 +171,17 @@ object ThothAppRows {
 
     /** Core hook (ResourceUtils.getKeyboardHeight): the key area height. With a row the keys give up the row's height. */
     @JvmStatic fun keyHeight(res: Resources, defaultPx: Int, scale: Float): Int =
-        AppRowProfiles.keysHeightPx(defaultPx, scale, rowPx(res), keep)
+        AppRowProfiles.keysHeightPx(defaultPx, effectiveScale(scale), rowPx(res), keep)
+
+    /** Core hook (ResourceUtils, KeyboardView): the height scale in force. [plain] = HeliBoard's own pref; with a row the remembered row size wins. */
+    @JvmStatic fun effectiveScale(plain: Float): Float = ThothHeight.scaleFor(current != null, plain, rowScale)
+
+    /** The saved config changed from outside prepare() (the height bar): refresh the cached row size / keep flag. */
+    fun refresh(c: Context) { val cfg = config(c); keep = cfg.keepTotalHeight; rowScale = cfg.rowScale }
 
     @Volatile private var lastAbove = true
-    @Volatile private var keep = true // cached from the saved choices in prepare()
+    @Volatile private var keep = false // cached from the saved choices in prepare()
+    @Volatile private var rowScale: Float? = null // remembered key height for apps with a row (null = same as the plain size)
 
     /** Core hook (KeyboardSwitcher.updateInsets): the row sits above the keys, so the visible top moves up by its height. */
     @JvmStatic fun shownHeightPx(): Int = host?.get()?.takeIf { it.visibility == View.VISIBLE }?.height ?: 0

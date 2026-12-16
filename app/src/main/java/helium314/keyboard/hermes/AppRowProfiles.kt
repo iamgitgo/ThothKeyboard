@@ -84,7 +84,8 @@ object AppRowProfiles {
     data class PState(val on: Boolean? = null, val order: List<Btn>? = null, val hidden: Set<Btn> = emptySet())
 
     data class Config(val master: Boolean = true, val states: Map<String, PState> = emptyMap(), val genericApps: Set<String> = emptySet(),
-                      val keepTotalHeight: Boolean = true, val rowAbove: Boolean = true) { // rowAbove: row over the icon bar (default) or below it (old order)
+                      val keepTotalHeight: Boolean = false, val rowAbove: Boolean = true,
+                      val rowScale: Float? = null) { // keepTotalHeight default OFF (12-16): keys keep full size, the row adds height. rowScale = remembered key height for apps WITH a row (null = same as the no-row size) // rowAbove: row over the icon bar (default) or below it (old order)
         fun state(p: Profile) = states[p.id] ?: PState()
         fun isOn(p: Profile) = state(p).on ?: p.onByDefault
         /** The full list in the user's order (hidden ones included, so Settings can show and un-hide them). */
@@ -133,6 +134,7 @@ object AppRowProfiles {
         append("master=").append(if (c.master) 1 else 0).append('\n')
         append("keep=").append(if (c.keepTotalHeight) 1 else 0).append('\n')
         append("pos=").append(if (c.rowAbove) "above" else "below").append('\n') // missing line = above
+        c.rowScale?.let { append("rowscale=").append(ThothHeight.percent(it)).append('\n') } // whole percent, e.g. rowscale=90
         c.states.forEach { (id, s) ->
             append("p|").append(id).append('|').append(when (s.on) { true -> "1"; false -> "0"; null -> "-" }).append('|')
                 .append(s.order?.joinToString(",") { it.id } ?: "-").append('|')
@@ -143,12 +145,13 @@ object AppRowProfiles {
 
     fun parse(raw: String?): Config {
         if (raw.isNullOrBlank()) return Config()
-        var master = true; var keep = true; var above = true
+        var master = true; var keep = false; var above = true; var rowScale: Float? = null
         val states = LinkedHashMap<String, PState>(); val generic = LinkedHashSet<String>()
         raw.lineSequence().forEach { line ->
             when {
                 line.startsWith("master=") -> master = line.substringAfter('=') != "0"
                 line.startsWith("keep=") -> keep = line.substringAfter('=') != "0"
+                line.startsWith("rowscale=") -> rowScale = line.substringAfter('=').trim().toIntOrNull()?.let { ThothHeight.clamp(it / 100f) }
                 line.startsWith("pos=") -> above = line.substringAfter('=').trim() != "below"
                 line.startsWith("g|") -> line.substringAfter('|').trim().takeIf { it.isNotEmpty() && it.length <= 120 }?.let { if (generic.size < MAX_GENERIC_APPS) generic += it }
                 line.startsWith("p|") -> {
@@ -161,7 +164,7 @@ object AppRowProfiles {
                 }
             }
         }
-        return Config(master, states, generic, keep, above)
+        return Config(master, states, generic, keep, above, rowScale)
     }
 
     // ---------------- resolution ----------------
@@ -195,6 +198,21 @@ object AppRowProfiles {
         HermesClient.isBlockedInputType(inputType) -> "password field"
         ThothAppBlock.reason(store, pkg, hint, label, privateOptions) != null -> "banking or payment"
         else -> null
+    }
+
+    // ---------------- confirm gating (12-16) ----------------
+
+    /**
+     * Row buttons with a real side effect (send to the Mac, write a note) never fire on the first tap: they open the same
+     * "Send?" confirm row the Command layer uses and run only on the second tap. [hasSelection] matters for Idea only:
+     * no selection = an empty new note (same as the Command layer's New idea, no confirm); selected text going into a note = confirm.
+     * Everything else is local (paste, copy, snippets) or already ends in its own preview / Apply / Set reminder tap (AI, Tone, Remind me)
+     * or a visible Stop (Voice note).
+     */
+    fun needsConfirm(b: Btn, hasSelection: Boolean): Boolean = when (b) {
+        Btn.SEND_MAC, Btn.BUY -> true
+        Btn.IDEA -> hasSelection
+        else -> false
     }
 
     // ---------------- height rule ----------------

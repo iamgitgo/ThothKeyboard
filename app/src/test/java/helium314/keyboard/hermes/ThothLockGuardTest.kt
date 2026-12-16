@@ -44,7 +44,7 @@ class ThothLockGuardTest {
         readers.forEach { assertEquals(ThothLockGuard.MESSAGE, ThothLockGuard.refuseAct(true, it), it.name) }
         // everything not on the small allow list is refused: no Act can slip through by being new
         val allowed = Act.entries.filter { ThothLockGuard.refuseAct(true, it) == null }.toSet()
-        assertEquals(setOf(Act.IDEA, Act.IDEA_FIELD, Act.DATE, Act.TIME, Act.DATETIME, Act.DAILY, Act.HINGLISH, Act.LANG_SWITCH, Act.KILL, Act.UNDO, Act.REDO, Act.NUMBER_ROW, Act.CLEAN), allowed)
+        assertEquals(setOf(Act.IDEA, Act.IDEA_FIELD, Act.DATE, Act.TIME, Act.DATETIME, Act.DAILY, Act.HINGLISH, Act.LANG_SWITCH, Act.KILL, Act.UNDO, Act.REDO, Act.NUMBER_ROW, Act.HEIGHT, Act.CLEAN), allowed)
     }
 
     @Test fun unlockedPhoneRefusesNothing() {

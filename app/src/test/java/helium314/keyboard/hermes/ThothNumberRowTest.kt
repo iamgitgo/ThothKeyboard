@@ -44,15 +44,16 @@ class ThothNumberRowTest {
         val s = Store()
         s.write(Settings.PREF_SHOW_NUMBER_ROW, true) // the stock settings switch writes the same key
         assertTrue(ThothNumberRow.isOn(s.read))
-        assertTrue(ThothHold.labelled(HoldKey.NUMBER_ROW, ThothHold.LabelState(numberRow = ThothNumberRow.isOn(s.read))).single().label.endsWith("ON"))
+        assertTrue(ThothHold.labelled(HoldKey.NUMBER_ROW, ThothHold.LabelState(numberRow = ThothNumberRow.isOn(s.read))).first().label.endsWith("ON"))
         assertFalse(ThothNumberRow.toggle(s.read, s.write)) // and a Thoth toggle flips what the stock switch set
         assertEquals(false, s.m[Settings.PREF_SHOW_NUMBER_ROW])
     }
 
     @Test fun holdMenuItemShowsTheCurrentStateWithATickWhenOn() {
-        assertEquals("Number row: OFF", ThothHold.labelled(HoldKey.NUMBER_ROW, ThothHold.LabelState()).single().label)
-        assertEquals("\u2713 Number row: ON", ThothHold.labelled(HoldKey.NUMBER_ROW, ThothHold.LabelState(numberRow = true)).single().label)
-        assertFalse(ThothHold.items(HoldKey.NUMBER_ROW).single().network) // works with the offline switch on
+        assertEquals("Number row: OFF", ThothHold.labelled(HoldKey.NUMBER_ROW, ThothHold.LabelState()).first().label)
+        assertEquals("\u2713 Number row: ON", ThothHold.labelled(HoldKey.NUMBER_ROW, ThothHold.LabelState(numberRow = true)).first().label)
+        assertEquals("Height", ThothHold.labelled(HoldKey.NUMBER_ROW, ThothHold.LabelState()).last().label) // 12-16: second item
+        assertFalse(ThothHold.items(HoldKey.NUMBER_ROW).any { it.network }) // works with the offline switch on
     }
 
     @Test fun toastWordsAreTheSameFromEveryDoor() {

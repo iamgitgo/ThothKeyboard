@@ -26,6 +26,27 @@ class ThothTypingActivity : Activity() {
             setPadding(0, 8, 0, 0)
         })
 
+        // Key height (12-16): the same two sizes as the hold ?123 > Height bar: apps without a row, apps with a row. Steps of 5%.
+        col.addView(label("Key height"))
+        listOf(false to "Apps without a row", true to "Apps with a row").forEach { (withRow, title) ->
+            val pct = TextView(this).apply { textSize = 16f; setPadding(pad, 0, pad, 0); tag = "height_pct_$withRow" }
+            fun show() { pct.text = "${ThothHeight.percent(ThothHeightGlue.get(this@ThothTypingActivity, withRow))}%" }
+            fun edit(f: () -> Unit) { f(); ThothAppRows.refresh(this); show() }
+            show()
+            col.addView(TextView(this).apply { text = title; textSize = 13f })
+            col.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL
+                addView(Button(context).apply { text = "\u2212"; tag = "height_minus_$withRow"; setOnClickListener { edit { val c = ThothHeightGlue.get(context, withRow); if (ThothHeight.canStep(c, -1)) ThothHeightGlue.set(context, withRow, ThothHeight.step(c, -1)) } } })
+                addView(pct)
+                addView(Button(context).apply { text = "+"; tag = "height_plus_$withRow"; setOnClickListener { edit { val c = ThothHeightGlue.get(context, withRow); if (ThothHeight.canStep(c, 1)) ThothHeightGlue.set(context, withRow, ThothHeight.step(c, 1)) } } })
+                addView(Button(context).apply { text = "Reset"; tag = "height_reset_$withRow"; setOnClickListener { edit { ThothHeightGlue.reset(context, withRow) } } })
+            })
+        }
+        col.addView(TextView(this).apply {
+            text = "Same bar as hold ?123 > Height. Taller keys help swipe typing. Row apps (Chrome, WhatsApp...) keep their own size; it follows the no-row size until you change it. Applies at the next field."
+            textSize = 13f; setPadding(0, 4, 0, 0)
+        })
+
         for (o in ThothTyping.Opt.entries) {
             col.addView(CheckBox(this).apply {
                 text = o.title; textSize = 16f; isChecked = ThothTyping.isOn(context, o)
