@@ -13,7 +13,11 @@ import kotlin.math.min
 object ThothDiaryLogic {
     val MOODS = listOf("\uD83D\uDE1E", "\uD83D\uDE15", "\uD83D\uDE10", "\uD83D\uDE42", "\uD83D\uDE0A")
     val BELLY = listOf("calm", "gassy", "cramp", "urgent")
-    val KINDS = listOf("food", "drink", "med", "supp", "mood", "body", "note")
+    val KINDS = listOf("food", "drink", "med", "supp", "mood", "body", "note",
+        // Mauj Diary category buttons (AMENDMENT 6): the keyboard does not write them, but a sealed queue / cache line that carries one must not be dropped.
+        "mind", "emotion", "symptom", "sleep", "move", "sadhana", "arth", "kaam")
+    /** Only these kinds ever become chips / ranking history (same as the Mac side). Every other kind is tolerated and ignored by the ranking. */
+    val CHIP_KINDS = listOf("food", "drink", "med", "supp", "note")
     val SOURCES = listOf("kb", "mauj", "voice")
 
     /** Same cap as the Mac route (clean_field default). */

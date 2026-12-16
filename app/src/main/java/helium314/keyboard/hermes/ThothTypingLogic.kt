@@ -230,6 +230,7 @@ object ThothSmartDates {
 /** Space-bar cursor slide: dead zone before a slide starts (so long-press language toggle still works) and step size. */
 object ThothSlide {
     const val SLOP_DP = 16   // finger must travel this far before it counts as a slide; a held-still / wobbling finger stays a long-press
+    const val SPACE_SLOP_DP = 6   // space bar only: a real slide counts after a few mm, so it wins over the hold menu timer
     const val STEP_DP = 10   // one cursor step per this much travel after that
     const val LONG_PRESS_MS_DEFAULT = 400
 

@@ -38,10 +38,11 @@ object ThothDiaryCache {
         val resetFrom: String = "",
     )
 
-    /** Chip-able history for the ranking: pulled log + own sent-since-pull + still queued. mood / body never count (same as the Mac side). */
+    /** Chip-able history for the ranking: pulled log + own sent-since-pull + still queued. Only chip kinds count: mood / body and the category kinds
+     *  (mind, emotion, symptom, sleep, move, sadhana, arth, kaam, any kind a category adds) are tolerated and ignored (same as the Mac side). */
     fun history(d: Data, queued: List<ThothDiaryQueue.Item>): List<ThothDiaryRank.Log> =
-        (d.log + d.mine.filter { it.kind != "mood" && it.kind != "body" }.map { ThothDiaryRank.Log(it.day, it.minute, it.text, it.qty) } +
-            queued.filter { it.kind == ThothDiaryQueue.Kind.ENTRY && it.ekind != "mood" && it.ekind != "body" }
+        (d.log + d.mine.filter { it.kind in ThothDiaryLogic.CHIP_KINDS }.map { ThothDiaryRank.Log(it.day, it.minute, it.text, it.qty) } +
+            queued.filter { it.kind == ThothDiaryQueue.Kind.ENTRY && it.ekind in ThothDiaryLogic.CHIP_KINDS }
                 .map { ThothDiaryRank.Log(it.day, minuteOf(it.time), it.text, it.qty) }).filter { d.resetFrom.isEmpty() || it.day >= d.resetFrom }
 
     fun minuteOf(time: String): Int { val p = time.split(':'); return (p.getOrNull(0)?.toIntOrNull() ?: 0) * 60 + (p.getOrNull(1)?.toIntOrNull() ?: 0) }

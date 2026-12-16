@@ -188,6 +188,16 @@ class ThothDiaryQueueTest {
         assertEquals(listOf("Levothyroxine 100", "Warm water", "Tea"), h.map { it.item })
     }
 
+    @Test fun categoryKindsAreToleratedAndNeverCountForTheRanking() {
+        // Mauj Diary AMENDMENT 6: kinds written by the page's category buttons. Not chips; a queue / cache line that carries one is kept, not dropped.
+        val kinds = listOf("mind", "emotion", "symptom", "sleep", "move", "sadhana", "arth", "kaam")
+        val d = ThothDiaryCache.Data(its, log = listOf(ThothDiaryRank.Log("2026-12-02", 425, "Levothyroxine 100")),
+            mine = kinds.mapIndexed { i, k -> ThothDiaryCache.Mine("c$i-aaaaaaaa", "2026-12-03", 400 + i, k, "x$i", null, i + 1, 1L) })
+        kinds.forEachIndexed { i, k -> assertNotNull(q.addEntry(e(10 + i, "x$i", k), now), "$k is a known kind") }
+        val h = ThothDiaryCache.history(d, q.items())
+        assertEquals(listOf("Levothyroxine 100"), h.map { it.item }, "only chip kinds reach the ranking")
+    }
+
     @Test fun pullReplacesTheCopyButKeepsFreshOwnEntriesForUndo() {
         var d = ThothDiaryCache.Data(its, mine = listOf(ThothDiaryCache.Mine("old-aaaaaaaa", "2026-12-03", 1, "med", "x", null, 1, 100L), ThothDiaryCache.Mine("new-aaaaaaaa", "2026-12-03", 2, "med", "y", null, 2, 990_000L)))
         d = ThothDiaryCache.withPull(d, emptyList(), emptyList(), listOf(ThothDiaryRank.Log("2026-12-01", 1, "Z")), "2026-12-03", now = 1_000_000L)

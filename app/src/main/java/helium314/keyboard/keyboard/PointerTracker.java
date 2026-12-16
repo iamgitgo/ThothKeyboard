@@ -982,7 +982,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         // see https://github.com/openboard-team/openboard/issues/411
         // delete swipe is excluded because it already has a distance threshold,
         // see https://github.com/openboard-team/openboard/pull/566
-        if (code != KeyCode.DELETE && SystemClock.elapsedRealtime() < mStartTime + fastTypingTimeout && sTypingTimeRecorder.isInFastTyping(eventTime))
+        if (code != KeyCode.DELETE && code != Constants.CODE_SPACE && SystemClock.elapsedRealtime() < mStartTime + fastTypingTimeout && sTypingTimeRecorder.isInFastTyping(eventTime))
             return;
         if (code == Constants.CODE_SPACE) {
             int dX = x - mStartX;
@@ -992,7 +992,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
             // language toggle keeps its timer; once the slide starts the timers are cancelled as before.
             if (!mInHorizontalSwipe && !mInVerticalSwipe
                     && !helium314.keyboard.hermes.ThothSlide.INSTANCE.slideStarted(dX, dY,
-                        helium314.keyboard.hermes.ThothSlide.INSTANCE.dpToPx(helium314.keyboard.hermes.ThothSlide.SLOP_DP, Resources.getSystem().getDisplayMetrics().density))) {
+                        helium314.keyboard.hermes.ThothSlide.INSTANCE.dpToPx(helium314.keyboard.hermes.ThothSlide.SPACE_SLOP_DP, Resources.getSystem().getDisplayMetrics().density))) {
                 return;
             }
 
@@ -1408,7 +1408,8 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
     private int getLongPressTimeout(int code) {
         int longpressTimeout = Settings.getValues().mKeyLongpressTimeout;
         return switch (code) {
-            case Constants.CODE_SPACE, KeyCode.SHIFT, KeyCode.SYMBOL_ALPHA
+            case Constants.CODE_SPACE -> longpressTimeout * 5 / 2; // Thoth: 2.5x so a slowly starting cursor slide is not caught by the language toggle / menu
+            case KeyCode.SHIFT, KeyCode.SYMBOL_ALPHA
                 // We use slightly longer timeout for space, shift-lock, and the numpad long-press.
                 -> longpressTimeout * 3 / 2
             ;
