@@ -50,6 +50,7 @@ object HermesController {
     private val capTags = LinkedHashSet<String>()
     private var projectList: List<ThothVault.Project> = emptyList()
     private var datesBack = Page.VAULT
+    private var templatesBack: Page? = null // set when Templates is opened from the Snippets page
     private var lastIme: WeakReference<LatinIME>? = null
     private var lastConn: WeakReference<RichInputConnection>? = null
     private var scanAutoShown = false
@@ -429,7 +430,7 @@ object HermesController {
         Page.CAPTURE -> if (home == Page.CAPTURE) null else Page.VAULT
         Page.PROJECTS -> Page.VAULT
         Page.DATES -> datesBack
-        Page.TEMPLATES -> if (home == Page.TEMPLATES) null else home // opened from the Obsidian row (or Snippets): Back returns there
+        Page.TEMPLATES -> if (home == Page.TEMPLATES) null else (templatesBack ?: home) // opened from the Obsidian row (or Snippets): Back returns there
         else -> null
     }
 
@@ -676,6 +677,7 @@ object HermesController {
             }
             Page.SNIPPETS -> {
                 add("\u25C2 Back") { backTarget(Page.SNIPPETS)?.let { go(it) } ?: dismiss() }
+                add("Templates \u25B8", accent = true) { statusText = ""; templatesBack = Page.SNIPPETS; go(Page.TEMPLATES) } // the 9 starters + yours + blanks walker (moved here from the Obsidian row)
                 val all = HermesSnippets.list(view.context)
                 // Thoth G: folder chips (All + each ## folder); only when the list has folders and the switch is on
                 val folders = if (ThothTyping.on(ThothTyping.Opt.FOLDERS)) HermesSnippets.folders(all) else emptyList()
@@ -817,27 +819,7 @@ object HermesController {
                     .forEach { o -> add(o.label, accent = o.accent, tool = o.tool) { o.tap() } }
             }
             Page.OBSIDIAN -> { // Idea System Phase 4: Obsidian helper row (only ever opened while the focused app is md.obsidian; every tap edits the note through the InputConnection)
-                fun obs(label: String, accent: Boolean = false, tool: Boolean = false, op: (ObsCtx) -> ObsEdit?) = add(label, accent, tool) { obsRun(ime, op) }
-                obs("[[ ]]", accent = true) { ThothObsidianEdit.wikilink(it) }
-                obs("#") { ThothObsidianEdit.tag() }
-                obs("- [ ]") { ThothObsidianEdit.checkbox(it) }
-                obs("Task \u2713", tool = true) { ThothObsidianEdit.taskToggle(it) }
-                obs("H") { ThothObsidianEdit.headingCycle(it) }
-                obs("B") { ThothObsidianEdit.bold(it) }
-                obs("I") { ThothObsidianEdit.italic(it) }
-                obs("Code") { ThothObsidianEdit.code(it) }
-                obs("Quote") { ThothObsidianEdit.quote(it) }
-                obs("Callout") { ThothObsidianEdit.callout(it) }
-                add("Find [[", tool = true) { findNote(view, ime, connection) }
-                obs("Daily", tool = true) { ObsEdit(0, 0, ThothObsidianEdit.dailyLink(java.util.Calendar.getInstance())) }
-                obs("Stamp", tool = true) { ThothObsidianEdit.timeBullet(it, java.util.Calendar.getInstance()) }
-                obs("\u2192", tool = true) { ThothObsidianEdit.indent(it) }
-                obs("\u2190", tool = true) { ThothObsidianEdit.outdent(it) }
-                obs("\u2191", tool = true) { ThothObsidianEdit.moveUp(it) }
-                obs("\u2193", tool = true) { ThothObsidianEdit.moveDown(it) }
-                obs("Dup", tool = true) { ThothObsidianEdit.duplicateLine(it) }
-                obs("Del", tool = true) { ThothObsidianEdit.deleteLine(it) }
-                add("Templates \u25B8", accent = true) { statusText = ""; go(Page.TEMPLATES) }
+                // Slimmed 12-16 (docs/OBSIDIAN-ROW-AUDIT.md): formatting lives on Obsidian's own bar; Templates moved to Snippets; Daily/Stamp live in Tools > Dates
                 add("Save as template", tool = true) { startSaveTemplate(view, ime, connection) }
                 add("Pin to home", tool = true) { pinNote(view, ime) }
                 add("AI \u2728") { open(ime, connection, Page.MAIN) }
@@ -1954,16 +1936,6 @@ object HermesController {
     private fun obsStatus(msg: String) {
         statusText = msg; status?.text = msg
         anchor?.get()?.context?.let { android.widget.Toast.makeText(it, msg, if (msg.length > 60) android.widget.Toast.LENGTH_LONG else android.widget.Toast.LENGTH_SHORT).show() }
-    }
-
-    /** One tap on the row: read the text around the cursor, let the pure logic build the edit, apply it. */
-    private fun obsRun(ime: LatinIME, op: (ObsCtx) -> ObsEdit?) {
-        if (isBlocked(ime)) { obsStatus(blockedMsg(ime)); return }
-        val ic = ime.currentInputConnection ?: run { obsStatus("No text field"); return }
-        lastConn?.get()?.finishComposingText()
-        val ctx = ThothObsidian.readCtx(ic) ?: run { obsStatus("This field gives no text to work on"); return }
-        val e = op(ctx) ?: run { obsStatus(ThothObsidianEdit.refusal(ctx)); return }
-        ThothObsidian.apply(ic, ctx, e) { obsStatus(it) }
     }
 
     /** Next blank when the field gives no extracted text: look at the text after the cursor and select the stop with arrow keys. */

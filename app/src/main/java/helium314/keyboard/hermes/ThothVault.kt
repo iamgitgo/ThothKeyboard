@@ -111,6 +111,7 @@ object ThothVault {
         DateChip(fmt("h:mm a", now, tz), fmt("h:mm a", now, tz)),
         DateChip("Date + time", fmt("EEE, d MMM yyyy h:mm a", now, tz)),
         DateChip("Stamp", fmt("yyyy-MM-dd HH:mm", now, tz)),
+        DateChip("Time bullet", "- " + fmt("h:mm a", now, tz) + " "), // moved here from the Obsidian row ("- 3:45 PM ")
         DateChip(isoWeek(now, tz), isoWeek(now, tz)),
     )
 

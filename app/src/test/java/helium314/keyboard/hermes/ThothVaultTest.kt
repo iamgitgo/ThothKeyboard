@@ -69,6 +69,7 @@ class ThothVaultTest {
         assertEquals("2026-11-29", chips["2026-11-29"]); assertEquals("Nov 29, 2026", chips["Nov 29, 2026"]); assertEquals("Sun, Nov 29", chips["Sun, Nov 29"])
         assertEquals("11/29/2026", chips["11/29/2026"]); assertEquals("3:45 PM", chips["3:45 PM"])
         assertEquals("Sun, 29 Nov 2026 3:45 PM", chips["Date + time"]); assertEquals("2026-11-29 15:45", chips["Stamp"])
+        assertEquals("- 3:45 PM ", chips["Time bullet"])
         assertEquals("2026-W48", chips["2026-W48"])
         assertTrue(ThothVault.dateChips(cal(2026, 11, 29), tz).none { c -> c.text.contains('<') || c.text.contains('>') || c.text.contains("%%") })
     }
