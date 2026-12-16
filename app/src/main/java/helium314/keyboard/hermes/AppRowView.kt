@@ -52,6 +52,8 @@ class AppRowView @JvmOverloads constructor(context: Context, attrs: AttributeSet
         else r.buttons.forEach { b ->
             strip.addView(chip(colors, b.label) { HermesController.runAppRow(b, r.profile.snippetFolder) }.also { it.contentDescription = b.long })
         }
+        // M1: 'My apps' sits last on every row (Obsidian's included): send the selected / copied text to one of your apps, after a confirm tap
+        strip.addView(chip(colors, "My apps") { HermesController.myAppsFromRow() }.also { it.contentDescription = "Send the selected or copied text to one of your apps (asks first)" })
         scroll.scrollTo(0, 0)
         visibility = VISIBLE
     }

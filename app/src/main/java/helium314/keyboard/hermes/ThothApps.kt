@@ -28,11 +28,12 @@ object ThothApps {
         val label: String get() = if (app.isEmpty()) place else "$place \u00B7 $app"
     }
 
-    private const val ASTRAL = "org.chromium.webapk.a7e05587cea2332ab_v2"
+    internal const val ASTRAL = "org.chromium.webapk.a7e05587cea2332ab_v2"
+    internal const val CHITRAGUPT = "org.chromium.webapk.afcf8c9e1ce84e6fc_v2" // the briefing reader (:8445); My apps sends links to its /share
     private const val GGGP = "org.chromium.webapk.a683e10f22b116ba3_v2"
     private const val MAUJ = "org.chromium.webapk.a2a3a3af1fd97569c_v2"
     private const val LAJ = "org.chromium.webapk.a5f906cfda0e6d15f_v2"
-    private const val ASTRAL_URL = "$HOST:8446/"
+    internal const val ASTRAL_URL = "$HOST:8446/"
     private const val GGGP_URL = "$HOST/"
     private const val MAUJ_URL = "$HOST:8447/index.html"
     private const val LAJ_URL = "$HOST:8448/"

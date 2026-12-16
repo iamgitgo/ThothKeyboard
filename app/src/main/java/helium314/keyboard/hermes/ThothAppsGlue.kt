@@ -25,6 +25,16 @@ object ThothAppsGlue {
         } catch (_: Exception) { "${place.label}: that app is not installed" }
     }
 
+    /**
+     * My apps (M1): opens [url] in one WebAPK (explicit component, no chooser) WITHOUT touching the Jump back list.
+     * The caller has already passed the confirm tap and the kill-switch gate. Returns a toast message on failure, null when started.
+     */
+    fun openUrlIn(c: Context, pkg: String, url: String, name: String): String? {
+        val intent = Intent(ThothApps.ACTION_VIEW).setComponent(ComponentName(pkg, ThothApps.WEBAPK_LAUNCHER)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        intent.data = Uri.parse(url)
+        return try { c.startActivity(intent); null } catch (_: Exception) { "$name: that app is not installed" }
+    }
+
     fun openItem(c: Context, itemId: String, selection: String?): String? {
         val place = ThothApps.place(itemId) ?: return "Unknown place"
         return open(c, place, selection)

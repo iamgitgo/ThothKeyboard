@@ -33,7 +33,7 @@ object HermesController {
     // Thoth E: WRITE / TRANS / EXPLAIN = the grouped writing helpers under More; TONE = the formal-to-casual slider
     // Thoth F: VAULT = Hermes + Obsidian page (Capture, Remind, Project note, Find note, Dates, Photo to text, Voice note)
     private enum class Page { MAIN, MORE, TOOLS, SNIPPETS, BLANKS, SEND, SHORTCUTS, MAC, CLIPS, OVERFLOW, WRITE, TRANS, EXPLAIN, TONE, VAULT, CAPTURE, PROJECTS, DATES, VNOTE, EDIT, COPIED,
-        HOLD, SAVESNIP, TXTSHORT, SYMBOLS, CONFIRM, IDEABAR, OBSIDIAN, TEMPLATES, HEIGHT } // HEIGHT (12-16) = the key-height bar: - % + Reset Done; OBSIDIAN / TEMPLATES = Idea System Phase 4 (Obsidian helper row, templates panel); IDEABAR = Idea System Phase 3 (chips; the list panel is ThothIdeaPanel); hold-menus 11-29: HOLD = status row for a hold action, SAVESNIP = folder picker, TXTSHORT = text shortcut list, SYMBOLS = chip row on the ?123 page; Command layer: CONFIRM = "Send?" row for items with a real side effect
+        HOLD, SAVESNIP, TXTSHORT, SYMBOLS, CONFIRM, IDEABAR, OBSIDIAN, TEMPLATES, HEIGHT, MYAPPS } // MYAPPS (M1) = the 'My apps' sheet: pick a destination for the selected/copied text, then the CONFIRM row; HEIGHT (12-16) = the key-height bar: - % + Reset Done; OBSIDIAN / TEMPLATES = Idea System Phase 4 (Obsidian helper row, templates panel); IDEABAR = Idea System Phase 3 (chips; the list panel is ThothIdeaPanel); hold-menus 11-29: HOLD = status row for a hold action, SAVESNIP = folder picker, TXTSHORT = text shortcut list, SYMBOLS = chip row on the ?123 page; Command layer: CONFIRM = "Send?" row for items with a real side effect
 
     // Command layer: the confirm row for Send to Hermes / Open Loops / Mac (release alone never sends)
     private var confirmTitle = ""
@@ -116,7 +116,7 @@ object HermesController {
         ThothVoiceNote.cancel() // Thoth F: a voice note never carries over to another field either
         dismiss()
         undoOriginal = null; undoResult = null
-        macClips = emptyList(); armed = null
+        macClips = emptyList(); armed = null; myText = null // M1: My apps text never carries over to another field
         // Thoth F: a finished "Photo to text" waits for the keyboard; show it once when the keyboard is back (after dismiss, which clears timers)
         if (ThothOcr.peek() != null && !scanAutoShown) main.postDelayed({ if (showPendingScan()) scanAutoShown = true }, 700)
     }
@@ -626,6 +626,7 @@ object HermesController {
             Page.OVERFLOW -> {
                 add("Command layer", accent = true) { ThothCommandLayer.openTapMode(view) } // hold the Tools key does the same in one gesture
                 add("Idea Bar", tool = true) { openIdeaBarFromUi()?.let { setBusy(false, it) } } // Phase 3 (hidden behind the lock, kill switch and blocked fields)
+                add("My apps", accent = true) { startMyApps(view, ime, connection, connection.getSelectedText(0)?.toString()) } // M1: send selected/copied text to one of your apps (confirm first)
                 add("Cheat sheet", tool = true) { dismiss(); view.context.startActivity(android.content.Intent(view.context, ThothCommandCheatActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
                 add("Vault \u25B8", tool = true) { statusText = ""; go(Page.VAULT) } // Thoth F: capture, remind, project note, find note, dates, photo to text, voice note
                 add("Ask Isha \u2728", accent = true) { openVoice(view) } // v2c: sparkle name, never confused with the dictation mic
@@ -868,6 +869,12 @@ object HermesController {
                 add("+") { if (ThothHeight.canStep(cur, 1)) heightTap(view, ime, connection) { c, w -> ThothHeightGlue.set(c, w, ThothHeight.step(cur, 1)) } }
                 add("Reset", tool = true) { heightTap(view, ime, connection) { c, w -> ThothHeightGlue.reset(c, w) } }
                 add("Done") { dismiss() }
+            }
+            Page.MYAPPS -> { // My apps (M1): title chip, then one chip per destination; picking one only opens the confirm row
+                val t = myText.orEmpty()
+                add("\u2715 Cancel") { myText = null; dismiss() }
+                add(ThothMyApps.sheetTitle(t), tool = true) { }
+                ThothMyApps.available(t).forEach { d -> add(d.label, accent = true) { myAppsPick(view, ime, connection, d) } }
             }
             Page.CONFIRM -> { // Command layer: a real-side-effect item waits here for its own confirm tap
                 add("\u2715 Cancel") { confirmAction = null; dismiss() }
@@ -2150,6 +2157,61 @@ object HermesController {
                 confirmRow(ime, conn, "Save as idea", "Opens a new idea note in Obsidian with your selected text. Tap Save as idea to confirm.") {
                     ThothNewIdeaActivity.start(ime, t) } }
             else -> {}
+        }
+    }
+
+    // ---------------- My apps (M1) ----------------
+    private var myText: String? = null // memory only; cleared on Cancel / dismiss / field change
+
+    /** The 'My apps' chip on every app row. Same gates as every row button; the clipboard is read only now, on this tap. */
+    fun myAppsFromRow() {
+        val ime = lastIme?.get() ?: return; val conn = lastConn?.get() ?: return; val view = anchor?.get() ?: return
+        if (isBlocked(ime)) { rowToast(view, blockedMsg(ime)); return }
+        if (ThothLockGuard.locked(ime)) { rowToast(view, ThothLockGuard.MESSAGE); return }
+        startMyApps(view, ime, conn, conn.getSelectedText(0)?.toString())
+    }
+
+    private fun startMyApps(view: View, ime: LatinIME, conn: RichInputConnection, selected: String?) {
+        if (isBlocked(ime)) { rowToast(view, blockedMsg(ime)); return }
+        if (ThothLockGuard.locked(ime)) { rowToast(view, ThothLockGuard.MESSAGE); return }
+        conn.finishComposingText()
+        val text = ThothMyApps.pick(selected, clipboardText(view.context)) ?: run { rowToast(view, "Select or copy the text first"); return }
+        openFresh(ime, conn, Page.MYAPPS)
+        if (popup != null) myText = text // set after openFresh: opening clears the old text
+        if (popup != null) anchor?.get()?.let { render(it, ime, conn, true) }
+    }
+
+    /** A destination was picked: nothing is sent yet, the confirm row (Cancel / Send) comes first. */
+    private fun myAppsPick(view: View, ime: LatinIME, conn: RichInputConnection, d: ThothMyApps.Dest) {
+        val text = myText ?: return
+        val (title, line) = ThothMyApps.confirm(d)
+        confirmRow(ime, conn, title, line) { myAppsRun(view, ime, conn, d, text) }
+    }
+
+    /** The confirm tap. Gates are checked again here: password / banking field, locked phone, kill switch. */
+    private fun myAppsRun(view: View, ime: LatinIME, conn: RichInputConnection, d: ThothMyApps.Dest, text: String) {
+        myText = null
+        if (isBlocked(ime)) { rowToast(view, blockedMsg(ime)); return }
+        if (ThothLockGuard.locked(ime)) { rowToast(view, ThothLockGuard.MESSAGE); return }
+        val ctx = view.context.applicationContext
+        when (d) {
+            ThothMyApps.Dest.ASTRAL, ThothMyApps.Dest.CHITRAGUPT -> {
+                val (pkg, url) = if (d == ThothMyApps.Dest.ASTRAL) ThothApps.ASTRAL to ThothMyApps.astralUrl(text)
+                                 else ThothApps.CHITRAGUPT to (ThothMyApps.chitraguptUrl(text) ?: run { rowToast(view, "No link in the text"); return })
+                val gate = try { ThothPrivacy.begin(ThothPrivacy.Feature.SEND) } catch (e: HermesException) { rowToast(view, e.message ?: ThothPrivacy.OFFLINE_MESSAGE); return }
+                val err = try { ThothAppsGlue.openUrlIn(ctx, pkg, url, d.label) } finally { gate.end() } // the page loads from your Mac, so it counts as a send and obeys the kill switch
+                dismiss(); if (err != null) rowToast(view, err)
+            }
+            ThothMyApps.Dest.IDEA -> { dismiss(); ThothNewIdeaActivity.start(ime, ThothObsidianIdea.clean(text)) }
+            ThothMyApps.Dest.DIARY -> {
+                val l = ThothDiary.log(ctx, listOf(ThothDiary.entry("note", ThothMyApps.diaryText(text), null, "kb")))
+                dismiss(); rowToast(view, if (l == null) "Nothing to log" else ThothMyApps.doneMessage(d)) // offline: it is saved and waits, same as every diary entry
+            }
+            ThothMyApps.Dest.GGGP -> toastTask(view, "Sending\u2026") { ep, tk -> HermesMac.appsSend(ep, tk, ThothMyApps.gggpBody(text)); ThothMyApps.doneMessage(d) }
+            ThothMyApps.Dest.LEAD -> {
+                val lead = ThothMyApps.lead(text) ?: run { rowToast(view, "A lead needs a name or @handle"); return }
+                toastTask(view, "Sending\u2026") { ep, tk -> HermesMac.appsSend(ep, tk, ThothMyApps.leadBody(lead)); ThothMyApps.doneMessage(d) }
+            }
         }
     }
 

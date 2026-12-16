@@ -66,6 +66,10 @@ object HermesMac {
         finally { priv.end(); conn.disconnect() }
     }
 
+    /** My apps (M1): one confirmed send to GGGP (task) or LAJIIIWIBE (lead). [jsonBody] comes from [ThothMyApps]; the answer holds no text. */
+    fun appsSend(endpoint: String, token: String, jsonBody: String): String =
+        call(ThothPrivacy.Feature.SEND, endpoint, token, "POST", "/v1/apps/send", null, rawBody = jsonBody, userErrors = true)
+
     fun send(endpoint: String, token: String, target: Target, text: String): String =
         JSONObject(call(ThothPrivacy.Feature.SEND, endpoint, token, "POST", "/v1/send", JSONObject().put("target", target.wire).put("text", text)))
             .optString("result").ifBlank { "Sent" }
