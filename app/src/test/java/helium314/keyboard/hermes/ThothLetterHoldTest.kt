@@ -268,15 +268,15 @@ class ThothLetterHoldTest {
     }
 
     @Test fun spareLettersKeepNormalBehaviour() {
-        for (c in "BGJQXZ") {
+        for (c in "QXZ") {
             val items = ThothCommand.itemsFor("", c)
             assertEquals(ThothLetterLogic.Gate.NO_ITEMS, ThothLetterLogic.gate(onSettings, c.code, items.size, false, false), "spare letter $c")
         }
     }
 
     @Test fun anAssignedSpareLetterBecomesActive() {
-        val raw = ThothCommand.addItem("", 'B', "date")
-        assertEquals(ThothLetterLogic.Gate.OPEN, ThothLetterLogic.gate(onSettings, 'b'.code, ThothCommand.itemsFor(raw, 'B').size, false, false))
+        val raw = ThothCommand.addItem("", 'Q', "date")
+        assertEquals(ThothLetterLogic.Gate.OPEN, ThothLetterLogic.gate(onSettings, 'q'.code, ThothCommand.itemsFor(raw, 'Q').size, false, false))
     }
 
     @Test fun spanishModeBringsTheAccentsBackAndSwitchesFeaturesOffThere() {
@@ -398,7 +398,7 @@ class ThothLetterHoldTest {
     }
 
     @Test fun cheatSheetFollowsCommandLayerEdits() {
-        val raw = ThothCommand.addItem("", 'B', "date")
-        assertTrue(ThothCommand.cheatRows(raw, CmdState(), "").any { it.letter == 'B' })
+        val raw = ThothCommand.addItem("", 'Q', "date")
+        assertTrue(ThothCommand.cheatRows(raw, CmdState(), "").any { it.letter == 'Q' })
     }
 }

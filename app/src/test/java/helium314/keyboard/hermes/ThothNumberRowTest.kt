@@ -83,8 +83,8 @@ class ThothNumberRowTest {
     }
 
     @Test fun commandLayerSettingsCanPlaceTheItemOnAnotherTile() {
-        val raw = ThothCommand.addItem("", 'B', "number_row")
-        assertEquals(listOf("number_row"), ThothCommand.idsFor(raw, 'B'))
+        val raw = ThothCommand.addItem("", 'Q', "number_row")
+        assertEquals(listOf("number_row"), ThothCommand.idsFor(raw, 'Q'))
     }
 
     // ---------------- ?123 hold vs slide vs tap ----------------

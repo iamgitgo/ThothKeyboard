@@ -326,7 +326,7 @@ object HermesController {
         val ime = lastIme?.get(); val ctx = anchor?.get()?.context ?: ime
         if (ctx == null) return CmdState(offline = ThothPrivacy.isOffline())
         val pkg = try { ime?.currentInputEditorInfo?.packageName } catch (_: Exception) { null }
-        return CmdState(ThothLang.isHinglish(), HermesSettings.spanishModeOn(ctx, pkg), HermesSettings.dictateClean(ctx), ThothPrivacy.isOffline(), ThothNumberRowGlue.isOn(ctx))
+        return CmdState(ThothLang.isHinglish(), HermesSettings.spanishModeOn(ctx, pkg), HermesSettings.dictateClean(ctx), ThothPrivacy.isOffline(), ThothNumberRowGlue.isOn(ctx), HermesSettings.jumpRaw(ctx))
     }
 
     /** A real-side-effect item: opens a row with [title] and a Send button; the action runs only on that tap. */
@@ -403,6 +403,9 @@ object HermesController {
             Act.HEIGHT -> openHeightBar(ime, conn, backToLetters = false)
             Act.IDEA -> { dismiss(); openIdea(ime, conn); return null }
             Act.IDEA_BAR -> return openIdeaBar(ime, conn)
+            // J1: open an app screen. Same gates as every item (locked phone / banking / password field / kill switch checked above).
+            Act.APP_GO -> return ThothAppsGlue.openItem(view.context, item.id, try { conn.getSelectedText(0)?.toString() } catch (_: Exception) { null })
+            Act.APP_JUMP -> return ThothAppsGlue.jump(view.context, item.id)
             Act.IDEA_FIELD -> confirmRow(ime, conn, "Save as idea", "Opens a new idea note in Obsidian with your selected text (else the whole field). Tap Save as idea to confirm.") {
                 saveFieldIdea(ime, conn) }
         }

@@ -52,13 +52,13 @@ class ThothLetterActivity : Activity() {
         col.addView(text(
             "Hold a letter for about half a second: its feature menu opens above it. Slide onto an item and let go to run it. " +
                 "Let go on the letter itself or outside the menu and the letter just types. " +
-                "The map is the Command layer's map (change it there). Letters with nothing assigned (B G J Q X Z) behave as before. " +
+                "The map is the Command layer's map (change it there). Letters with nothing assigned (Q X Z) behave as before. Letters B C D G I J L M O P T also open app screens (Brands, Goals, Diary, Jump back ...). " +
                 "Never in password or banking fields; items that send something still ask for one more tap.", 14f, dp(8)))
         col.addView(CheckBox(this).apply {
             text = "Feature holds on letters"; textSize = 16f; isChecked = s.master; tag = "letter_master"; setPadding(0, dp(10), 0, 0)
             setOnCheckedChangeListener { _, on -> HermesSettings.setLetterOn(context, on); apply(); render() }
         })
-        col.addView(text("Off on this first build. Turn it on, type normally for a day, then decide to keep it.", 12.5f))
+        col.addView(text("ON since the app-jumps build (one-time switch-on). This box is the master switch; PANIC OFF at the top also turns it off and it stays off until you tick it again.", 12.5f))
 
         // ---- hold time ----
         col.addView(slider("Letter hold time", "letter_hold_slider", s.holdMs, ThothLetterLogic.HOLD_MIN, ThothLetterLogic.HOLD_MAX,

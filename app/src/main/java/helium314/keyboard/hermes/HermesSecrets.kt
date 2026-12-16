@@ -114,14 +114,28 @@ object HermesSettings {
     fun commandHints(c: Context): Boolean = prefs(c).getBoolean("command_hints", true)
     fun setCommandHints(c: Context, on: Boolean) = prefs(c).edit { putBoolean("command_hints", on) }
 
-    /** Letter holds (hold ANY mapped letter, slide to an item). Master switch is OFF on the first build; Panic off sets it back to off. */
-    fun letterSettings(c: Context): ThothLetterLogic.Settings = ThothLetterLogic.Settings(
+    /** J1 "Jump back": the last 3 places opened through the keyboard (place ids only, newest first). Local only, never sent anywhere. */
+    fun jumpRaw(c: Context): String = prefs(c).getString("jump_recent", "") ?: ""
+    fun setJumpRaw(c: Context, raw: String) = prefs(c).edit { putString("jump_recent", raw) }
+
+    /**
+     * One-time migration (J1, Amit's request): letter holds go ON by default. Runs once per install (flag `letter_on_migr_apps1`);
+     * after that the switch is his: Panic off or the checkbox stay as he sets them.
+     */
+    private fun migrateLetterOn(c: Context) {
+        val p = prefs(c)
+        if (p.getBoolean("letter_on_migr_apps1", false)) return
+        p.edit { putBoolean("letter_on", true); putBoolean("letter_on_migr_apps1", true) }
+    }
+
+    /** Letter holds (hold ANY mapped letter, slide to an item). Master switch: ON after the J1 one-time migration; Panic off sets it to off and it stays off. */
+    fun letterSettings(c: Context): ThothLetterLogic.Settings = migrateLetterOn(c).let { ThothLetterLogic.Settings(
         master = prefs(c).getBoolean("letter_on", false),
         holdMs = ThothLetterLogic.clampHold(prefs(c).getInt("letter_hold_ms", ThothLetterLogic.HOLD_DEFAULT)),
         guardMs = ThothLetterLogic.clampGuard(prefs(c).getInt("letter_guard_ms", ThothLetterLogic.GUARD_DEFAULT)),
         offLetters = ThothLetterLogic.parseOff(prefs(c).getString("letter_off", "")),
         accentsInSpanish = prefs(c).getBoolean("letter_accents_es", true),
-    )
+    ) }
     fun setLetterOn(c: Context, on: Boolean) = prefs(c).edit { putBoolean("letter_on", on) }
     fun setLetterHoldMs(c: Context, ms: Int) = prefs(c).edit { putInt("letter_hold_ms", ThothLetterLogic.clampHold(ms)) }
     fun setLetterGuardMs(c: Context, ms: Int) = prefs(c).edit { putInt("letter_guard_ms", ThothLetterLogic.clampGuard(ms)) }

@@ -15,7 +15,9 @@ package helium314.keyboard.hermes
 enum class Act {
     ASK, ZH, ZH_EN, CLEAN, CALC, CURRENCY, DATE, TIME, DATETIME, DAILY, EXPLAIN, FIX, TONE, HINGLISH, TO_HERMES, TO_LOOPS,
     ISHA, KILL, FIND, LANG_SWITCH, SEND_MAC, MAC_CLIPS, QUICK_NOTE, NOTE_PROJECT, PHOTO, PINNED, REMIND, REPLY,
-    SUMMARIZE, SPANISH, SNIPPETS, SELECTION, TRANSLATE_COPIED, TELEGRAM, UNDO, REDO, VOICE_NOTE, EMAIL, CONTINUE, YOGA, NEST, NUMBER_ROW, HEIGHT, IDEA, IDEA_FIELD, IDEA_BAR, TEMPLATES
+    SUMMARIZE, SPANISH, SNIPPETS, SELECTION, TRANSLATE_COPIED, TELEGRAM, UNDO, REDO, VOICE_NOTE, EMAIL, CONTINUE, YOGA, NEST, NUMBER_ROW, HEIGHT, IDEA, IDEA_FIELD, IDEA_BAR, TEMPLATES,
+    /** J1: open an app screen ([ThothApps] knows where) / reopen one of the last places opened this way. */
+    APP_GO, APP_JUMP
 }
 
 /**
@@ -25,7 +27,9 @@ enum class Act {
 data class CmdItem(val id: String, val act: Act, val label: String, val hint: String, val network: Boolean = false, val confirm: Boolean = false)
 
 /** State that changes the wording of some items. */
-data class CmdState(val hinglish: Boolean = false, val spanish: Boolean = false, val clean: Boolean = false, val offline: Boolean = false, val numberRow: Boolean = false)
+data class CmdState(val hinglish: Boolean = false, val spanish: Boolean = false, val clean: Boolean = false, val offline: Boolean = false, val numberRow: Boolean = false,
+                    /** Raw "Jump back" list (place ids, newest first); shows the place names on the J items. */
+                    val jumpRaw: String = "")
 
 object ThothCommand {
     /** Every feature that can be placed on a tile. Order = how the pickers list them. */
@@ -78,7 +82,7 @@ object ThothCommand {
         CmdItem("idea", Act.IDEA, "New idea", "Opens a new idea note in Obsidian (works offline, type or dictate there)"),
         CmdItem("idea_field", Act.IDEA_FIELD, "Save field text as idea", "Opens a new idea note in Obsidian with your selection or field text, asks first", confirm = true),
         CmdItem("idea_bar", Act.IDEA_BAR, "Idea Bar", "Ideas list, park, promote (not while the phone is locked)", network = true),
-    )
+    ) + ThothApps.catalogItems() // J1: 'Place · App' jumps + Jump back
 
     private val BY_ID = CATALOG.associateBy { it.id }
     fun item(id: String): CmdItem? = BY_ID[id]
@@ -92,31 +96,34 @@ object ThothCommand {
         else -> i.label.substringBefore(' ').take(9)
     }
 
-    const val MAX_ITEMS = 6
+    const val MAX_ITEMS = 8 // C holds 5 features + 2 app places (J1)
     val ROWS = listOf("QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM")
     val LETTERS: List<Char> = ROWS.flatMap { it.toList() }
-    const val SPARE = "BGJQXZ"
+    const val SPARE = "QXZ"
 
     /** Default map: letter, tile label (<= 7 chars so it fits the tile), items (first = most used). */
     data class TileDef(val letter: Char, val label: String, val items: List<String>)
 
     val DEFAULTS: List<TileDef> = listOf(
         TileDef('A', "Ask", listOf("ask")),
-        TileDef('C', "Chinese", listOf("zh", "zh_en", "clean", "calc", "currency")),
-        TileDef('D', "Date", listOf("date", "time", "datetime", "daily")),
+        TileDef('B', "Brands", listOf("go_brands_astral", "go_brands_gggp")), // J1: each place under its OWN first letter; new items at the bottom
+        TileDef('C', "Chinese", listOf("zh", "zh_en", "clean", "calc", "currency", "go_calendar_mauj", "go_call_notes")),
+        TileDef('D', "Date", listOf("date", "time", "datetime", "daily", "go_diary_mauj")),
         TileDef('E', "Explain", listOf("explain")),
         TileDef('F', "Fix", listOf("fix", "tone")),
+        TileDef('G', "Goals", listOf("go_goals_gggp")),
         TileDef('H', "Hinglish", listOf("hinglish", "to_hermes", "loops", "height")), // H = Hinglish, and H = Height
-        TileDef('I', "Idea", listOf("idea", "idea_bar", "idea_field", "isha")), // I = Idea (Isha moved to the fourth item; Idea Bar second)
+        TileDef('I', "Idea", listOf("idea", "idea_bar", "idea_field", "isha", "go_influencers_astral", "go_influencers_lajiiiwibe")), // I = Idea (Isha moved to the fourth item; Idea Bar second)
+        TileDef('J', "Jump", ThothApps.JUMP_IDS), // J = Jump back: the last 3 places opened with the keyboard
         TileDef('K', "Kill", listOf("kill")),
-        TileDef('L', "Link", listOf("find", "lang")),
-        TileDef('M', "Mac", listOf("send_mac", "mac_clips")),
+        TileDef('L', "Link", listOf("find", "lang", "go_library_astral", "go_loops_gggp")),
+        TileDef('M', "Mac", listOf("send_mac", "mac_clips", "go_market_astral")),
         TileDef('N', "Note", listOf("quick_note", "note_project", "number_row")), // N = Note, and N = Number row
-        TileDef('O', "OCR", listOf("photo")),
-        TileDef('P', "Pinned", listOf("pinned", "project_note")),
+        TileDef('O', "OCR", listOf("photo", "go_occasions_astral")),
+        TileDef('P', "Pinned", listOf("pinned", "project_note", "go_packaging_astral", "go_products_astral", "go_projects_gggp")),
         TileDef('R', "Remind", listOf("remind", "reply")),
         TileDef('S', "Summary", listOf("summarize", "spanish", "snippets", "selection")),
-        TileDef('T', "Transl.", listOf("translate_copied", "telegram", "templates")), // T also = Templates
+        TileDef('T', "Transl.", listOf("translate_copied", "telegram", "templates", "go_today_gggp")), // T also = Templates
         TileDef('U', "Undo", listOf("undo", "redo")),
         TileDef('V', "Voice", listOf("voice_note")),
         TileDef('W', "Write", listOf("email", "continue")),
@@ -232,6 +239,7 @@ object ThothCommand {
         Act.SPANISH -> "Spanish chat mode: " + if (s.spanish) "ON" else "OFF"
         Act.KILL -> "Offline mode: " + if (s.offline) "ON" else "OFF"
         Act.NUMBER_ROW -> ThothNumberRow.commandLabel(s.numberRow)
+        Act.APP_JUMP -> ThothApps.jumpTarget(s.jumpRaw, i.id)?.label ?: i.label + " (empty)" // the place name once something was opened
         else -> i.label
     }
 

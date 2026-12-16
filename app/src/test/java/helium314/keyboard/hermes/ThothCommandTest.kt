@@ -103,7 +103,7 @@ class ThothCommandTest {
 
     @Test fun reassignOneItem() {
         val raw = ThothCommand.replaceItem("", 'D', 1, "undo")
-        assertEquals(listOf("date", "undo", "datetime", "daily"), ThothCommand.idsFor(raw, 'D'))
+        assertEquals(listOf("date", "undo", "datetime", "daily", "go_diary_mauj"), ThothCommand.idsFor(raw, 'D'))
         assertTrue(ThothCommand.isChanged(raw, 'D'))
         assertEquals(ThothCommand.idsFor("", 'S'), ThothCommand.idsFor(raw, 'S'))
     }
@@ -118,22 +118,22 @@ class ThothCommandTest {
     }
 
     @Test fun addAnItemToASpareLetter() {
-        val raw = ThothCommand.addItem("", 'B', "summarize")
-        assertEquals(listOf("summarize"), ThothCommand.idsFor(raw, 'B'))
-        assertTrue(ThothCommand.isActive(raw, 'B'))
-        assertEquals("Summarize", ThothCommand.tileLabel(raw, 'B')) // spare tile named after its first item
+        val raw = ThothCommand.addItem("", 'Q', "summarize")
+        assertEquals(listOf("summarize"), ThothCommand.idsFor(raw, 'Q'))
+        assertTrue(ThothCommand.isActive(raw, 'Q'))
+        assertEquals("Summarize", ThothCommand.tileLabel(raw, 'Q')) // spare tile named after its first item
     }
 
     @Test fun addIsCappedAndNeverDuplicates() {
         var raw = ""
-        for (id in listOf("ask", "fix", "date", "time", "undo", "redo", "calc")) raw = ThothCommand.addItem(raw, 'Q', id)
+        for (id in listOf("ask", "fix", "date", "time", "undo", "redo", "calc", "explain", "zh")) raw = ThothCommand.addItem(raw, 'Q', id)
         assertEquals(ThothCommand.MAX_ITEMS, ThothCommand.idsFor(raw, 'Q').size)
         assertEquals(raw, ThothCommand.addItem(raw, 'Q', "ask"))
     }
 
     @Test fun resetGivesTheDefaultMapBack() {
         var raw = ThothCommand.hideTile("", 'S')
-        raw = ThothCommand.addItem(raw, 'B', "ask")
+        raw = ThothCommand.addItem(raw, 'Q', "ask")
         raw = ThothCommand.replaceItem(raw, 'D', 0, "redo")
         assertTrue(raw.isNotEmpty())
         assertEquals("", ThothCommand.reset())
