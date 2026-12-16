@@ -199,6 +199,8 @@ class TestSources(Base):
 
     def test_inbox_behaviour_unchanged(self):
         p = self.put(IR.INBOX_NAME + "/Idea 2026-12-01 0900.md", "---\ncuration_type: idea\n---\nWrite a candle label brief\n")
+        # fixed clock T0 is in the past; backdate the file so it is not "written in the future" (was date-dependent)
+        os.utime(p, (T0.timestamp() - 3600, T0.timestamp() - 3600))
         SRC.run_scan(T0)
         fake = Fake()
         C.tick(T0 + datetime.timedelta(minutes=30), fake)
