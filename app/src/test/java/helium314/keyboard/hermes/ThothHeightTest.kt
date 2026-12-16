@@ -93,8 +93,8 @@ class ThothHeightTest {
 
     // ---- the bar's wording ----
     @Test fun captionNamesTheSizeBeingEdited() {
-        assertEquals("App with row", ThothHeight.caption(true))
-        assertEquals("App without row", ThothHeight.caption(false))
+        assertEquals("Row app", ThothHeight.caption(true))
+        assertEquals("Other app", ThothHeight.caption(false))
     }
 
     // ---- hold / command entries ----

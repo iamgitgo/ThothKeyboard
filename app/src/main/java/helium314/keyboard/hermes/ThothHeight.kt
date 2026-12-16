@@ -32,7 +32,7 @@ object ThothHeight {
     fun scaleFor(hasRow: Boolean, plain: Float, rowScale: Float?): Float = if (hasRow) (rowScale ?: plain) else plain
 
     /** The bar's caption: which of the two sizes is being edited. */
-    fun caption(hasRow: Boolean) = if (hasRow) "App with row" else "App without row" // short: the bar must fit next to the close button
+    fun caption(hasRow: Boolean) = if (hasRow) "Row app" else "Other app" // short: the bar must fit next to the close button
 
     /** One-time migration: "Row adds no height" turned OFF (the caller stores the done-flag). Returns the config to use. */
     fun migrateKeepOff(c: AppRowProfiles.Config, alreadyDone: Boolean): AppRowProfiles.Config =
