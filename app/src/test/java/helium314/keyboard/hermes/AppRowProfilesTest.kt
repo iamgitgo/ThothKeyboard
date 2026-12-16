@@ -46,6 +46,25 @@ class AppRowProfilesTest {
         Profile.values().forEach { assertTrue(it.buttons.size <= 6, "${it.id} has more than 6 default buttons") }
     }
 
+    // ---- R1: Call Notes row (the only app-specific row; web apps wait for a detection method) ----
+    @Test fun callNotesGetsItsOwnRow() {
+        val r = row("com.iamgitgo.callnotes")!!
+        assertEquals(Profile.CALLNOTES, r.profile)
+        assertEquals(listOf(Btn.FOLLOWUP, Btn.TODO_LIST, Btn.REMIND, Btn.TO_TASK), r.buttons)
+        assertTrue(AppRowProfiles.needsConfirm(Btn.TO_TASK, false)) // sends a task: confirm tap always
+        assertFalse(AppRowProfiles.needsConfirm(Btn.FOLLOWUP, false)) // preview bar, nothing sent
+    }
+
+    @Test fun otherOwnAppsGetNoRowYet() {
+        listOf("com.iamgitgo.astralcam", "org.chromium.webapk.a7e05587cea2332ab_v2").forEach { assertNull(row(it), it) }
+    }
+
+    @Test fun callNotesButtonsSurviveSaveAndLoad() {
+        val c = AppRowProfiles.withHidden(AppRowProfiles.Config(), Profile.CALLNOTES, Btn.REMIND, true)
+        val back = AppRowProfiles.parse(AppRowProfiles.serialize(c))
+        assertEquals(listOf(Btn.FOLLOWUP, Btn.TODO_LIST, Btn.TO_TASK), back.shown(Profile.CALLNOTES))
+    }
+
     @Test fun obsidianKeepsItsOwnChips() {
         val r = row("md.obsidian")!!
         assertTrue(r.profile.custom)

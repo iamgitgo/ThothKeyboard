@@ -32,7 +32,10 @@ object AppRowProfiles {
         PASTE("paste", "Paste", "Paste the copied text"),
         COPY("copy", "Copy", "Copy the selected text"),
         BUY("buy", "Buy capture", "Save the selected or copied text as a #buy note"),
-        REMIND("remind", "Remind me", "Reminder from the copied text (asks before it sets anything)");
+        REMIND("remind", "Remind me", "Reminder from the copied text (asks before it sets anything)"),
+        FOLLOWUP("followup", "Follow-up draft", "Friendly follow-up message from the selected or copied call notes (preview first)"),
+        TODO_LIST("todo_list", "To-do list", "Turn the selected or copied call notes into a to-do list (preview first)"),
+        TO_TASK("to_task", "\u2192 Task", "Send the selected or copied text to GGGP as one task (asks first)");
 
         companion object {
             fun byId(id: String): Btn? = values().firstOrNull { it.id == id }
@@ -50,6 +53,8 @@ object AppRowProfiles {
         INSTAGRAM("instagram", "Instagram", true, listOf(Btn.REPLY_SAME, Btn.EN_ES, Btn.ES_EN, Btn.SNIPPET, Btn.IDEA, Btn.VOICE), snippetFolder = "Outreach"),
         YOUTUBE("youtube", "YouTube", false, listOf(Btn.PASTE, Btn.IDEA, Btn.SEND_MAC, Btn.SUMMARIZE, Btn.SNIPPET)),
         AMAZON("amazon", "Amazon", false, listOf(Btn.PASTE, Btn.COPY, Btn.EN_ZH, Btn.BUY)),
+        /** R1: Call Notes (native app). The web apps (Astral, GGGP, Mauj, LAJIIIWIBE, Chitragupt) get no row yet: they all report com.android.chrome (see docs). */
+        CALLNOTES("callnotes", "Call Notes", true, listOf(Btn.FOLLOWUP, Btn.TODO_LIST, Btn.REMIND, Btn.TO_TASK)),
         /** The generic row: no package of its own; shown only for apps the user adds in Settings > App rows. */
         GENERIC("generic", "Other apps", false, listOf(Btn.IDEA, Btn.SNIPPET, Btn.REMIND));
 
@@ -65,6 +70,7 @@ object AppRowProfiles {
         Profile.EMAIL to setOf("com.google.android.gm", "net.thunderbird.android", "net.thunderbird.android.beta", "com.fsck.k9"),
         Profile.INSTAGRAM to setOf("com.instagram.android"),
         Profile.YOUTUBE to setOf("com.google.android.youtube"),
+        Profile.CALLNOTES to setOf("com.iamgitgo.callnotes"),
         Profile.AMAZON to setOf("com.amazon.mShop.android.shopping", "in.amazon.mShop.android.shopping", "com.amazon.mShop.android"),
     )
 
@@ -210,7 +216,7 @@ object AppRowProfiles {
      * or a visible Stop (Voice note).
      */
     fun needsConfirm(b: Btn, hasSelection: Boolean): Boolean = when (b) {
-        Btn.SEND_MAC, Btn.BUY -> true
+        Btn.SEND_MAC, Btn.BUY, Btn.TO_TASK -> true
         Btn.IDEA -> hasSelection
         else -> false
     }

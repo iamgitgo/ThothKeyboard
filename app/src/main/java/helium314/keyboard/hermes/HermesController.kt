@@ -2153,6 +2153,12 @@ object HermesController {
             B.BUY -> { val t = sel ?: clip() ?: return
                 confirmRow(ime, conn, "Save buy note", "Saves your selected (else copied) text as a #buy note. Tap Save buy note to confirm.") {
                     toastTask(view, "Saving\u2026") { ep, tk -> HermesMac.capture(ep, tk, t, listOf("buy")) } } }
+            B.TO_TASK -> { val t = ThothMyApps.pick(sel, clip()) ?: return // same GGGP route and wording as My apps > GGGP task
+                val (title, line) = ThothMyApps.confirm(ThothMyApps.Dest.GGGP)
+                confirmRow(ime, conn, title, line) {
+                    if (isBlocked(ime)) { rowToast(view, blockedMsg(ime)); return@confirmRow }
+                    if (ThothLockGuard.locked(ime)) { rowToast(view, ThothLockGuard.MESSAGE); return@confirmRow }
+                    toastTask(view, "Sending\u2026") { ep, tk -> HermesMac.appsSend(ep, tk, ThothMyApps.gggpBody(t)); ThothMyApps.doneMessage(ThothMyApps.Dest.GGGP) } } }
             B.IDEA -> { val t = sel?.let { ThothObsidianIdea.clean(it) }
                 confirmRow(ime, conn, "Save as idea", "Opens a new idea note in Obsidian with your selected text. Tap Save as idea to confirm.") {
                     ThothNewIdeaActivity.start(ime, t) } }
@@ -2223,7 +2229,7 @@ object HermesController {
         val sel = conn.getSelectedText(0)?.toString()?.takeIf { it.isNotBlank() }?.take(MAX_CHARS)
         // text-reading buttons: need a selection (or, for the message readers, the copied text); never the whole field
         val needSel = btn in setOf(B.EN_ES, B.ES_EN, B.EN_ZH, B.EMAIL, B.TONE)
-        val needSelOrClip = btn in setOf(B.REPLY_SAME, B.SUMMARIZE, B.ASK_AI, B.BUY, B.SEND_MAC, B.REMIND)
+        val needSelOrClip = btn in setOf(B.REPLY_SAME, B.SUMMARIZE, B.ASK_AI, B.BUY, B.SEND_MAC, B.REMIND, B.FOLLOWUP, B.TODO_LIST, B.TO_TASK)
         if (needSel && sel == null) { rowToast(view, "Select the text first"); return }
         val clip by lazy { clipboardText(view.context)?.take(MAX_CHARS) }
         if (needSelOrClip && sel == null && clip == null) { rowToast(view, "Select or copy the text first"); return }
@@ -2238,6 +2244,9 @@ object HermesController {
             B.SUMMARIZE -> ai(HermesMode.SUMMARIZE)
             B.ASK_AI -> ai(HermesMode.ASK)
             B.EMAIL -> ai(HermesMode.EMAIL)
+            B.FOLLOWUP -> ai(HermesMode.FOLLOWUP)       // R1 Call Notes: preview first, nothing is sent
+            B.TODO_LIST -> ai(HermesMode.TODO_LIST)     // R1 Call Notes: preview first
+            B.TO_TASK -> rowConfirm(btn, view, ime, conn, sel, clip = { clip }) // never reached (needsConfirm above); kept so no path can send without the confirm row
             B.TONE -> ai(HermesMode.TONE)              // opens the formal-to-casual slider; nothing is sent until Apply
             B.SNIPPET -> { snippetFolder = snippetFolderHint; open(ime, conn, Page.SNIPPETS) }
             B.SIGNATURE -> {

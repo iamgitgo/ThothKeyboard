@@ -124,13 +124,13 @@ class ThothHeightTest {
 
     @Test fun localOrPreviewedButtonsStayOneTap() {
         val oneTap = listOf(Btn.PASTE, Btn.COPY, Btn.COPY_URL, Btn.PASTE_GO, Btn.SNIPPET, Btn.SIGNATURE, Btn.VOICE,
-            Btn.REPLY_SAME, Btn.EN_ES, Btn.ES_EN, Btn.EN_ZH, Btn.SUMMARIZE, Btn.ASK_AI, Btn.EMAIL, Btn.TONE, Btn.REMIND)
+            Btn.REPLY_SAME, Btn.EN_ES, Btn.ES_EN, Btn.EN_ZH, Btn.SUMMARIZE, Btn.ASK_AI, Btn.EMAIL, Btn.TONE, Btn.REMIND, Btn.FOLLOWUP, Btn.TODO_LIST)
         oneTap.forEach { assertFalse(it.name, AppRowProfiles.needsConfirm(it, true)); assertFalse(it.name, AppRowProfiles.needsConfirm(it, false)) }
     }
 
     @Test fun everyRowButtonIsAccountedFor() {
         val confirm = Btn.values().filter { AppRowProfiles.needsConfirm(it, true) }.toSet()
-        assertEquals(setOf(Btn.SEND_MAC, Btn.BUY, Btn.IDEA), confirm) // a new button that sends or writes must be added here on purpose
+        assertEquals(setOf(Btn.SEND_MAC, Btn.BUY, Btn.IDEA, Btn.TO_TASK), confirm) // a new button that sends or writes must be added here on purpose
     }
 
     @Test fun builtInRowsThatCarryToMacOrBuyAreGated() {

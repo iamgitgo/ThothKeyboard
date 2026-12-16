@@ -51,6 +51,8 @@ enum class HermesMode(val wire: String, val label: String, val more: Boolean = f
     PINYIN("pinyin", "Pinyin", true, null, true),
     DICTATE_CLEAN("dictate_clean", "Clean dictation", true, null, true),
     TEMPLATE_BLANKS("template_blanks", "Template blanks", true, null, true), // Idea System Phase 4: Save selection as template (never listed or pinned)
+    FOLLOWUP("followup", "Follow-up draft", true, null, true), // Thoth R1 (Call Notes row): friendly follow-up from call notes; hidden, always previewed
+    TODO_LIST("todo", "To-do list", true, null, true),         // Thoth R1 (Call Notes row): call notes -> checklist; hidden, always previewed
     ;
 
     companion object {

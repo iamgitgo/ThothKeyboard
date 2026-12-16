@@ -23,7 +23,7 @@ object ThothWrite {
     fun maxInput(mode: HermesMode): Int = when (mode) {
         HermesMode.ASK -> 1500
         HermesMode.CONTINUE -> 3000
-        HermesMode.EMAIL, HermesMode.DICTATE_CLEAN, HermesMode.EXPLAIN, HermesMode.TEMPLATE_BLANKS -> 3000
+        HermesMode.EMAIL, HermesMode.DICTATE_CLEAN, HermesMode.EXPLAIN, HermesMode.TEMPLATE_BLANKS, HermesMode.FOLLOWUP, HermesMode.TODO_LIST -> 3000
         else -> 6000
     }
 
@@ -66,6 +66,7 @@ object ThothWrite {
 
     /** Summarize / Explain / Reply same language / Chinese->English work on a message: selected text, else clipboard, else the field. */
     fun clipboardFirst(mode: HermesMode) = mode == HermesMode.SUMMARIZE || mode == HermesMode.EXPLAIN ||
+        mode == HermesMode.FOLLOWUP || mode == HermesMode.TODO_LIST ||
         mode == HermesMode.REPLY_SAME || mode == HermesMode.TRANSLATE_ZH_EN
 
     /**
@@ -93,7 +94,7 @@ object ThothWrite {
     fun afterText(answer: String): String = "\n" + answer.trim()
 
     fun emptyMessage(mode: HermesMode): String = when (mode) {
-        HermesMode.SUMMARIZE, HermesMode.EXPLAIN -> "Select or copy some text first"
+        HermesMode.SUMMARIZE, HermesMode.EXPLAIN, HermesMode.FOLLOWUP, HermesMode.TODO_LIST -> "Select or copy some text first"
         HermesMode.REPLY_SAME, HermesMode.TRANSLATE_ZH_EN -> "Select or copy the message first"
         HermesMode.ASK -> "Type your question first, then tap Ask AI"
         HermesMode.CONTINUE -> "Type a few words first, then tap Continue"
