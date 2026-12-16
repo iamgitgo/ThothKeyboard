@@ -52,7 +52,28 @@ class ThothIdeaBarTest {
         val l = B.parseList(body(row(extra = extra)))!!
         assertFalse(l.items.single().toString().contains("SECRET"))
         assertFalse(l.items.single().detail.contains("SECRET"))
-        assertEquals(setOf("id", "title", "topics", "area", "state", "score", "parkedUntil", "wake", "created", "file"), B.Idea::class.java.declaredFields.map { it.name }.filter { !it.startsWith("$") }.toSet())
+        assertEquals(setOf("id", "title", "topics", "area", "state", "score", "parkedUntil", "wake", "created", "file", "constellation"), B.Idea::class.java.declaredFields.map { it.name }.filter { !it.startsWith("$") }.toSet())
+    }
+
+    // ---------------- P3: read-only constellation line ----------------
+    private fun cons(hint: Boolean, title: String = "Candle packaging") =
+        ",\"constellation\":{\"id\":\"th-1\",\"title\":\"$title\",\"hint\":$hint}"
+
+    @Test fun constellationHintAndMemberLines() {
+        val l = B.parseList(body(row(extra = cons(true)), row("idea-0002", extra = cons(false)), row("idea-0003")))!!
+        assertEquals("May belong to: Candle packaging", l.items[0].constellationLine)
+        assertEquals("In: Candle packaging", l.items[1].constellationLine)
+        assertNull(l.items[2].constellationLine); assertNull(l.items[2].constellation)
+    }
+
+    @Test fun constellationHiddenTitleAndBadShapes() {
+        val l = B.parseList(body(row(extra = cons(true, "a constellation")), row("idea-0002", extra = ",\"constellation\":\"x\""),
+            row("idea-0003", extra = ",\"constellation\":{\"id\":\"t\",\"title\":\"  \",\"hint\":true}"),
+            row("idea-0004", extra = ",\"constellation\":{\"id\":\"t\",\"title\":\"A\\nB\",\"hint\":true}")))!!
+        assertEquals("May belong to: a constellation", l.items[0].constellationLine)
+        assertNull(l.items[1].constellation); assertNull(l.items[2].constellation)
+        assertEquals("May belong to: A B", l.items[3].constellationLine)
+        assertFalse(l.items[0].detail.contains("constellation"))     // second line unchanged; the hint is its own line
     }
 
     @Test fun noteLinkIsTheObsidianOpenUrlAndNothingElse() {

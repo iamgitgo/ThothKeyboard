@@ -41,7 +41,10 @@ object ThothIdeaBar {
     data class Idea(
         val id: String, val title: String, val topics: List<String>, val area: String, val state: String, val score: Int?,
         val parkedUntil: String?, val wake: String?, val created: String?, val file: String,
+        val constellation: Constellation? = null,
     ) {
+        /** One grey line under the row (read-only, no join button): 'In: X' (confirmed) or 'May belong to: X' (proposed / hint). */
+        val constellationLine: String? get() = constellation?.let { (if (it.hint) "May belong to: " else "In: ") + it.title }
         val tab: Tab? get() = when (state) { "triaged" -> Tab.DECIDE; "inbox" -> Tab.INBOX; "active" -> Tab.ACTIVE; "parked" -> Tab.PARKED; else -> null }
         val topic: String get() = topics.firstOrNull().orEmpty()
         /** The second line of a row: topic, state, park info. Never the note text. */
@@ -49,6 +52,9 @@ object ThothIdeaBar {
             parkedUntil?.let { "until $it" }, wake?.let { "when: $it" }).joinToString("  \u00B7  ")
         fun stateLabel() = when (state) { "triaged" -> "decide"; else -> state }
     }
+
+    /** From the Mac's `constellation` key (id + plain title already privacy-filtered there; hint=true means not confirmed). */
+    data class Constellation(val id: String, val title: String, val hint: Boolean)
 
     data class Counts(val inbox: Int = 0, val decide: Int = 0, val active: Int = 0, val parked: Int = 0) {
         operator fun get(t: Tab) = when (t) { Tab.DECIDE -> decide; Tab.INBOX -> inbox; Tab.ACTIVE -> active; Tab.PARKED -> parked }
@@ -64,6 +70,13 @@ object ThothIdeaBar {
     private fun JsonObject.str(k: String) = (this[k] as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
     private fun JsonObject.strOrNull(k: String) = str(k).ifBlank { null }
 
+    private fun parseConstellation(e: kotlinx.serialization.json.JsonElement?): Constellation? {
+        val o = e as? JsonObject ?: return null
+        val title = o.str("title").replace(Regex("[\\u0000-\\u001f\\u007f]+"), " ").trim().take(60)
+        if (title.isBlank()) return null
+        return Constellation(o.str("id").take(60), title, (o["hint"] as? JsonPrimitive)?.content != "false")
+    }
+
     /** Parses GET /v1/ideas. Rows with a bad id or file name are dropped (never opened, never sent back). */
     fun parseList(body: String): Listing? {
         val r = root(body) ?: return null
@@ -74,7 +87,7 @@ object ThothIdeaBar {
             Idea(id, o.str("title").ifBlank { "Idea" },
                 (o["topics"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }.take(3),
                 o.str("area"), o.str("state"), (o["score"] as? JsonPrimitive)?.intOrNull, o.strOrNull("parked_until"), o.strOrNull("wake_condition"),
-                o.strOrNull("created"), file)
+                o.strOrNull("created"), file, parseConstellation(o["constellation"]))
         }
         val c = r["counts"] as? JsonObject
         fun n(k: String) = (c?.get(k) as? JsonPrimitive)?.intOrNull ?: 0

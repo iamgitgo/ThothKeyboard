@@ -438,6 +438,9 @@ object ThothIdeaPanel {
         val tcol = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) }
         tcol.addView(TextView(ctx).apply { this.text = i.title; textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setTextColor(text); setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END })
         tcol.addView(TextView(ctx).apply { this.text = i.detail; textSize = 12f; setTextColor(hint); setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END })
+        i.constellationLine?.let { line ->   // P3: read-only grey line, no button (joining is confirmed in chat / StarLink only)
+            tcol.addView(TextView(ctx).apply { this.text = line; textSize = 11f; setTextColor(hint); alpha = 0.8f; setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END })
+        }
         addView(tcol)
         addView(TextView(ctx).apply {
             this.text = "\u22EE"; textSize = 20f; setTextColor(text); gravity = Gravity.CENTER; contentDescription = "Idea menu"
