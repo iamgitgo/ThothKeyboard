@@ -154,7 +154,9 @@ object ThothAppRows {
             val pkg = info.packageName
             val cfg = config(ctx)
             val hide = AppRowProfiles.hideReason(ThothPrivacy.settings(), pkg, info.inputType, info.hintText, info.label, info.privateImeOptions, ThothLockGuard.locked(ctx))
-            val r = AppRowProfiles.resolve(pkg, cfg, hide != null)
+            // W1: web apps all say com.android.chrome; the Thoth Window helper (if installed + switched on) names the one in front
+            val web = if (pkg != null && pkg in AppRowProfiles.WEB_HOSTS && hide == null) ThothWindowClient.current(ctx) else null
+            val r = AppRowProfiles.resolve(pkg, cfg, hide != null, web)
             if (r == null && !pkg.isNullOrBlank() && hide == null && AppRowProfiles.profileOf(pkg) == null && pkg != ctx.packageName) {
                 recent.remove(pkg); recent.addFirst(pkg); while (recent.size > 8) recent.removeLast()
             }

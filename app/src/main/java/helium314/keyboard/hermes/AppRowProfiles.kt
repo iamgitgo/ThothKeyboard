@@ -13,7 +13,7 @@ package helium314.keyboard.hermes
  */
 object AppRowProfiles {
     /** Every button the row can show. [id] is what is saved; [label] is what is drawn (text only, no icons). */
-    enum class Btn(val id: String, val label: String, val long: String) {
+    enum class Btn(val id: String, val label: String, val long: String, val folder: String? = null) {
         REPLY_SAME("reply_same", "Reply", "Reply in the same language (selected or copied message)"),
         EN_ES("en_es", "EN\u2192ES", "English to Spanish with preview (selected text)"),
         ES_EN("es_en", "ES\u2192EN", "Spanish to English with preview (selected text)"),
@@ -35,7 +35,22 @@ object AppRowProfiles {
         REMIND("remind", "Remind me", "Reminder from the copied text (asks before it sets anything)"),
         FOLLOWUP("followup", "Follow-up draft", "Friendly follow-up message from the selected or copied call notes (preview first)"),
         TODO_LIST("todo_list", "To-do list", "Turn the selected or copied call notes into a to-do list (preview first)"),
-        TO_TASK("to_task", "\u2192 Task", "Send the selected or copied text to GGGP as one task (asks first)");
+        TO_TASK("to_task", "\u2192 Task", "Send the selected or copied text to GGGP as one task (asks first)"),
+
+        // ---- W1 (12-18): buttons of the web-app rows (Astral, GGGP, Mauj, LAJIIIWIBE, Chitragupt). Each reuses an existing feature. ----
+        SEARCH_ASTRAL("search_astral", "Search Astral", "Search Astral's Library for the selected text"),
+        BRAND_NAMES("brand_names", "Brand names", "Your 'Brand names' snippets", folder = "Brand names"),
+        AI_STAR("ai_star", "AI \u2728", "Open the AI row (fix, translate, rewrite)"),
+        NEW_TASK("new_task", "+ Task", "Send the selected or copied text to GGGP as one task (asks first)"),
+        TODAY("today", "Today's date", "Type today's date"),
+        DIARY("diary", "Diary", "Open the diary chips"),
+        DATE_TIME("date_time", "Date/time", "Type the date and time"),
+        OUTREACH("outreach", "Outreach", "Your 'Outreach' snippets", folder = "Outreach"),
+        ES_EN_AUTO("es_en_auto", "ES\u2194EN", "Translate the selected text: English goes to Spanish, Spanish to English (preview first)"),
+        CREATOR_BRIEF("creator_brief", "Creator brief", "Your 'Creator brief' snippets", folder = "Creator brief"),
+        EXPLAIN("explain", "Explain", "Explain the selected or copied text in simple words"),
+        TO_OBSIDIAN("to_obsidian", "\u2192 Obsidian", "Save your text to Obsidian's Keyboard Inbox (you tap Save)"),
+        TO_IDEA("to_idea", "\u2192 Idea", "New idea note in Obsidian (selected text goes in; asks first)");
 
         companion object {
             fun byId(id: String): Btn? = values().firstOrNull { it.id == id }
@@ -44,7 +59,7 @@ object AppRowProfiles {
 
     /** A profile. [custom] = Obsidian: its chips are the Phase 4 row (unchanged); [buttons] is empty for it. */
     enum class Profile(val id: String, val label: String, val onByDefault: Boolean, val buttons: List<Btn>,
-                       val custom: Boolean = false, val snippetFolder: String? = null) {
+                       val custom: Boolean = false, val snippetFolder: String? = null, val webId: String? = null) {
         OBSIDIAN("obsidian", "Obsidian", true, emptyList(), custom = true),
         WHATSAPP("whatsapp", "WhatsApp", true, listOf(Btn.REPLY_SAME, Btn.EN_ES, Btn.SUMMARIZE, Btn.SNIPPET, Btn.VOICE, Btn.IDEA)),
         TELEGRAM("telegram", "Telegram", true, listOf(Btn.REPLY_SAME, Btn.EN_ES, Btn.SUMMARIZE, Btn.SNIPPET, Btn.VOICE, Btn.IDEA)),
@@ -55,6 +70,16 @@ object AppRowProfiles {
         AMAZON("amazon", "Amazon", false, listOf(Btn.PASTE, Btn.COPY, Btn.EN_ZH, Btn.BUY)),
         /** R1: Call Notes (native app). The web apps (Astral, GGGP, Mauj, LAJIIIWIBE, Chitragupt) get no row yet: they all report com.android.chrome (see docs). */
         CALLNOTES("callnotes", "Call Notes", true, listOf(Btn.FOLLOWUP, Btn.TODO_LIST, Btn.REMIND, Btn.TO_TASK)),
+        /**
+         * W1: the five web apps (WebAPKs). They all report com.android.chrome, so the row is chosen by [webId], the one value the
+         * separate Thoth Window helper hands over (see [ThothWindowClient]). No helper / service off = no value = these rows never show.
+         * Prompts (Astral) is NOT here: Astral has no Prompts screen to open (gap listed in docs). "My apps" is added to every row by AppRowView.
+         */
+        ASTRAL("astral", "Astral (web app)", true, listOf(Btn.SEARCH_ASTRAL, Btn.BRAND_NAMES, Btn.AI_STAR), webId = "astral"),
+        GGGP_WEB("gggp", "GGGP (web app)", true, listOf(Btn.NEW_TASK, Btn.TODAY, Btn.SNIPPET, Btn.AI_STAR), webId = "gggp"),
+        MAUJ("mauj", "Mauj (web app)", true, listOf(Btn.DIARY, Btn.DATE_TIME, Btn.REMIND), webId = "mauj"),
+        LAJIIIWIBE("lajiiiwibe", "LAJIIIWIBE (web app)", true, listOf(Btn.OUTREACH, Btn.ES_EN_AUTO, Btn.CREATOR_BRIEF, Btn.SIGNATURE), webId = "lajiiiwibe"),
+        CHITRAGUPT("chitragupt", "Chitragupt (web app)", true, listOf(Btn.SUMMARIZE, Btn.EXPLAIN, Btn.TO_OBSIDIAN, Btn.TO_IDEA), webId = "chitragupt"),
         /** The generic row: no package of its own; shown only for apps the user adds in Settings > App rows. */
         GENERIC("generic", "Other apps", false, listOf(Btn.IDEA, Btn.SNIPPET, Btn.REMIND));
 
@@ -77,6 +102,15 @@ object AppRowProfiles {
     const val ROW_DP = 38 // 36-40 dp by the design
     const val MAX_BUTTONS = 8 // 6 by default; Add can take it to 8 (the row scrolls sideways)
     const val MAX_GENERIC_APPS = 40
+
+    /** The packages a web app can report (WebAPKs run inside Chrome). The helper's value is only trusted for these. */
+    val WEB_HOSTS = setOf("com.android.chrome")
+
+    /** The web-app profile for [webApp] ("astral" ...), only while the field belongs to Chrome/WebAPK ([WEB_HOSTS]); anything else is null. */
+    fun webProfileOf(pkg: String?, webApp: String?): Profile? {
+        if (pkg == null || pkg !in WEB_HOSTS || webApp.isNullOrBlank()) return null
+        return Profile.values().firstOrNull { it.webId != null && it.webId == webApp }
+    }
 
     /** The built-in profile of a package, or null. The generic row is not here (see [resolve]). */
     fun profileOf(pkg: String?): Profile? {
@@ -181,9 +215,9 @@ object AppRowProfiles {
      * Which row (if any) shows for [pkg]. [hiddenHere] = the field/app/phone says no row: banking/payment app, password or payment field, locked phone
      * (see [hideReason]). Order of checks: master switch, hidden, profile, per-app on/off. Unknown apps get a row only when the user added them (generic).
      */
-    fun resolve(pkg: String?, cfg: Config, hiddenHere: Boolean): Resolved? {
+    fun resolve(pkg: String?, cfg: Config, hiddenHere: Boolean, webApp: String? = null): Resolved? {
         if (!cfg.master || hiddenHere || pkg.isNullOrBlank()) return null
-        val p = profileOf(pkg)
+        val p = webProfileOf(pkg, webApp) ?: profileOf(pkg)
         if (p != null) {
             if (!cfg.isOn(p)) return null
             return Resolved(p, if (p.custom) emptyList() else cfg.shown(p)).takeIf { p.custom || it.buttons.isNotEmpty() }
@@ -216,8 +250,8 @@ object AppRowProfiles {
      * or a visible Stop (Voice note).
      */
     fun needsConfirm(b: Btn, hasSelection: Boolean): Boolean = when (b) {
-        Btn.SEND_MAC, Btn.BUY, Btn.TO_TASK -> true
-        Btn.IDEA -> hasSelection
+        Btn.SEND_MAC, Btn.BUY, Btn.TO_TASK, Btn.NEW_TASK -> true
+        Btn.IDEA, Btn.TO_IDEA -> hasSelection
         else -> false
     }
 

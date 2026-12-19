@@ -2221,15 +2221,17 @@ object HermesController {
         }
     }
 
-    fun runAppRow(btn: AppRowProfiles.Btn, snippetFolderHint: String? = null) {
+    fun runAppRow(btn0: AppRowProfiles.Btn, snippetFolderHint: String? = null) {
+        // W1: "+ Task" and "-> Idea" are the same actions as the existing Task / Idea buttons (same confirm rules), just labelled for the web-app rows
+        val btn = when (btn0) { B.NEW_TASK -> B.TO_TASK; B.TO_IDEA -> B.IDEA; else -> btn0 }
         val ime = lastIme?.get() ?: return; val conn = lastConn?.get() ?: return; val view = anchor?.get() ?: return
         if (isBlocked(ime)) { rowToast(view, blockedMsg(ime)); return }          // privacy gates are re-checked on every tap
         if (ThothLockGuard.locked(ime)) { rowToast(view, ThothLockGuard.MESSAGE); return }
         conn.finishComposingText()
         val sel = conn.getSelectedText(0)?.toString()?.takeIf { it.isNotBlank() }?.take(MAX_CHARS)
         // text-reading buttons: need a selection (or, for the message readers, the copied text); never the whole field
-        val needSel = btn in setOf(B.EN_ES, B.ES_EN, B.EN_ZH, B.EMAIL, B.TONE)
-        val needSelOrClip = btn in setOf(B.REPLY_SAME, B.SUMMARIZE, B.ASK_AI, B.BUY, B.SEND_MAC, B.REMIND, B.FOLLOWUP, B.TODO_LIST, B.TO_TASK)
+        val needSel = btn in setOf(B.EN_ES, B.ES_EN, B.EN_ZH, B.EMAIL, B.TONE, B.ES_EN_AUTO, B.SEARCH_ASTRAL)
+        val needSelOrClip = btn in setOf(B.REPLY_SAME, B.SUMMARIZE, B.ASK_AI, B.BUY, B.SEND_MAC, B.REMIND, B.FOLLOWUP, B.TODO_LIST, B.TO_TASK, B.EXPLAIN)
         if (needSel && sel == null) { rowToast(view, "Select the text first"); return }
         val clip by lazy { clipboardText(view.context)?.take(MAX_CHARS) }
         if (needSelOrClip && sel == null && clip == null) { rowToast(view, "Select or copy the text first"); return }
@@ -2267,6 +2269,25 @@ object HermesController {
                 if (a == android.view.inputmethod.EditorInfo.IME_ACTION_GO || a == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) ime.currentInputConnection?.performEditorAction(a)
                 else rowToast(view, "Pasted (this field has no Go key)")
             }
+            // ---- W1: web-app rows. Each reuses an existing feature; the ones that send or write still go through the confirm row above. ----
+            B.NEW_TASK, B.TO_IDEA -> {} // mapped to TO_TASK / IDEA at the top of this function
+            B.SEARCH_ASTRAL -> { // opens Astral's Library with the selected text as the search (read-only; page loads from the Mac, so the kill switch applies)
+                val place = ThothApps.place("go_library_astral") ?: return
+                val gate = try { ThothPrivacy.begin(ThothPrivacy.Feature.SEND) } catch (e: HermesException) { rowToast(view, e.message ?: ThothPrivacy.OFFLINE_MESSAGE); return }
+                val err = try { ThothAppsGlue.open(view.context.applicationContext, place, sel) } finally { gate.end() }
+                if (err != null) rowToast(view, err)
+            }
+            B.BRAND_NAMES, B.OUTREACH, B.CREATOR_BRIEF -> { snippetFolder = btn.folder; open(ime, conn, Page.SNIPPETS) } // a folder that does not exist shows All
+            B.AI_STAR -> open(ime, conn, Page.MAIN)
+            B.TODAY -> conn.commitText(HermesTools.dateStamp(), 1)
+            B.DATE_TIME -> conn.commitText(HermesTools.dateTimeStamp(), 1)
+            B.DIARY -> { dismiss(); lastIme = WeakReference(ime); lastConn = WeakReference(conn); ThothDiaryUi.toggle(ime, conn, view)?.let { rowToast(view, it) } }
+            B.ES_EN_AUTO -> { // English goes to Spanish, anything else to English (same guess as select-to-translate); always previewed
+                val text = sel ?: return
+                ai(if (ThothTranslate.defaultDirection(text, false) == ThothTranslate.Direction.TO_SPANISH) HermesMode.TRANSLATE_ES else HermesMode.TRANSLATE_EN)
+            }
+            B.EXPLAIN -> ai(HermesMode.EXPLAIN)
+            B.TO_OBSIDIAN -> openFresh(ime, conn, Page.CAPTURE) // the capture chips; nothing is saved until the 'Save to inbox' tap
             B.COPY -> { val t = sel ?: run { rowToast(view, "Select the text first"); return }; copyText(view, t) }
             B.COPY_URL -> { // the address bar: select all of THIS field, copy it
                 val ic = ime.currentInputConnection ?: return

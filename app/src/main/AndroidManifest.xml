@@ -10,6 +10,8 @@ SPDX-License-Identifier: Apache-2.0 AND GPL-3.0-only
 
     <!-- Thoth Keyboard: only used for the user-tapped AI rewrite to the configured Hermes endpoint -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- W1: signature permission DEFINED by org.thoth.window; granted only because both apps share the Thoth debug key -->
+    <uses-permission android:name="org.thoth.window.permission.READ_CURRENT_APP" />
     <uses-permission android:name="android.permission.READ_USER_DICTIONARY" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.VIBRATE" />
@@ -23,6 +25,8 @@ SPDX-License-Identifier: Apache-2.0 AND GPL-3.0-only
     <permission android:name="org.thoth.keyboard.permission.DIARY_BRIDGE" android:protectionLevel="signature" />
     <queries>
         <intent><action android:name="android.speech.RecognitionService" /></intent>
+        <!-- W1: the separate Thoth Window helper (same signing key) names the web app in front; without it (or when its switch is off) the rows simply do not show -->
+        <provider android:authorities="org.thoth.window.current" />
     </queries>
 
     <application android:label="@string/english_ime_name"
