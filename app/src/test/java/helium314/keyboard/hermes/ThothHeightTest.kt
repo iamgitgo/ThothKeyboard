@@ -130,7 +130,7 @@ class ThothHeightTest {
 
     @Test fun everyRowButtonIsAccountedFor() {
         val confirm = Btn.values().filter { AppRowProfiles.needsConfirm(it, true) }.toSet()
-        assertEquals(setOf(Btn.SEND_MAC, Btn.BUY, Btn.IDEA, Btn.TO_TASK), confirm) // a new button that sends or writes must be added here on purpose
+        assertEquals(setOf(Btn.SEND_MAC, Btn.BUY, Btn.IDEA, Btn.TO_TASK, Btn.NEW_TASK, Btn.TO_IDEA), confirm) // W1: + Task and -> Idea are the same gated actions. A new button that sends or writes must be added here on purpose
     }
 
     @Test fun builtInRowsThatCarryToMacOrBuyAreGated() {
